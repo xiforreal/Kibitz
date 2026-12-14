@@ -1,0 +1,320 @@
+
+export struct PieceItem { img: image, col: float, row: float, alpha: float }
+export struct DotItem { col: int, row: int, capture: bool }
+export struct HlItem { col: int, row: int, color: color }
+export struct ArrowItem { path: string, color: color }
+export struct KeyDot { x: float, y: float, color: color }
+
+export global Theme {
+    out property <color> bg: #1f1e1c;
+    out property <color> stage: #2b2926;
+    out property <color> panel: #262522;
+    out property <color> panel2: #2f2d2a;
+    out property <color> line: #ffffff12;
+    out property <color> text: #f1efec;
+    out property <color> text2: #c9c6c1;
+    out property <color> muted: #8f8c87;
+    out property <color> accent: #81b64c;
+    out property <color> btn: #3c3a37;
+}
+
+export global Cls {
+    pure public function color(i: int) -> color {
+        if (i == 0) { return #1bada6; }
+        if (i == 1) { return #5b8bb0; }
+        if (i == 2 || i == 3) { return #81b64c; }
+        if (i == 4) { return #77915f; }
+        if (i == 5) { return #a88865; }
+        if (i == 6) { return #8d8b88; }
+        if (i == 7) { return #f0c15c; }
+        if (i == 8) { return #e6912c; }
+        if (i == 9) { return #ee6b55; }
+        return #ca3431;
+    }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <int> kind: 0; // 0 normal, 1 primary, 2 ghost
+    in property <bool> enabled: true;
+    in property <bool> lit: false;
+    in property <length> font: 14px;
+    callback clicked();
+    height: 34px;
+    border-radius: 6px;
+    opacity: enabled ? 1 : 0.45;
+    background: kind == 1 ? (ta.pressed ? #6d9b3e : ta.has-hover ? #8fc455 : #81b64c)
+        : kind == 2 ? (ta.has-hover ? #ffffff14 : #00000000)
+        : lit ? #4d6b2d : (ta.pressed ? #34322f : ta.has-hover ? #4a4744 : #3c3a37);
+    animate background { duration: 120ms; }
+    // primary buttons get the chess.com "pressable" edge
+    if kind == 1 : Rectangle {
+        y: ta.pressed ? 1px : 3px;
+        height: parent.height;
+        width: parent.width;
+        z: -1;
+        border-radius: 6px;
+        background: #537133;
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            color: root.kind == 1 ? #ffffff : root.kind == 2 ? Theme.text2 : Theme.text;
+            font-weight: 700;
+            font-size: root.font;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <int> cls;
+    in property <length> size: 20px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: Cls.color(cls);
+    border-width: size * 0.03;
+    border-color: #00000030;
+    if cls == 0 || cls == 1 || cls == 7 || cls == 8 || cls == 10 : Text {
+        width: parent.width;
+        height: parent.height;
+        text: cls == 0 ? "!!" : cls == 1 ? "!" : cls == 7 ? "?!" : cls == 8 ? "?" : "??";
+        color: #ffffff;
+        font-weight: 900;
+        font-size: root.size * (cls == 1 || cls == 8 ? 0.66 : 0.52);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // star (best)
+    if cls == 2 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M50 20l8.8 18.6 20.3 2.6-14.9 14 3.8 20.1L50 65.4 32 75.3l3.8-20.1-14.9-14 20.3-2.6z";
+        fill: #ffffff;
+    }
+    // thumb (excellent)
+    if cls == 3 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M30 46h9v28h-9zM43 74V47l10-19c2-3.5 7-2.3 7 1.6V42h12c3.3 0 5.6 3.1 4.7 6.2l-6 20.6A7 7 0 0 1 64 74z";
+        fill: #ffffff;
+    }
+    // check (good)
+    if cls == 4 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M28 51l14 14 30-30";
+        stroke: #ffffff; stroke-width: root.size * 0.11; stroke-line-cap: round; stroke-line-join: round;
+    }
+    // open book
+    if cls == 5 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M24 30c9-3 18-2 24 4v40c-6-5-15-6-24-3zM76 30c-9-3-18-2-24 4v40c6-5 15-6 24-3z";
+        fill: #ffffff;
+    }
+    // forced: double chevron
+    if cls == 6 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M34 34l16 16-16 16M52 34l16 16-16 16";
+        stroke: #ffffff; stroke-width: root.size * 0.09; stroke-line-cap: round; stroke-line-join: round;
+    }
+    // miss: cross
+    if cls == 9 : Path {
+        width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M34 34l32 32M66 34L34 66";
+        stroke: #ffffff; stroke-width: root.size * 0.11; stroke-line-cap: round;
+    }
+}
+
+export component EvalBar inherits Rectangle {
+    in property <float> win: 50;
+    in property <string> label;
+    in property <bool> flipped;
+    background: #403d39;
+    border-radius: 4px;
+    clip: true;
+    property <float> pct: Math.max(3, Math.min(97, win));
+    Rectangle {
+        x: 0;
+        width: parent.width;
+        height: parent.height * root.pct / 100;
+        y: root.flipped ? 0px : parent.height - self.height;
+        background: #f4f4f2;
+        animate height { duration: 700ms; easing: ease-out; }
+    }
+    Text {
+        width: parent.width;
+        horizontal-alignment: center;
+        text: root.label;
+        font-size: 10.5px;
+        font-weight: 700;
+        color: root.win >= 50 ? #403d39 : #f4f4f2;
+        y: (root.win >= 50) != root.flipped ? parent.height - self.height - 6px : 6px;
+    }
+}
+
+export component EvalGraph inherits Rectangle {
+    in property <string> area;
+    in property <float> marker: 0;
+    in property <[KeyDot]> dots;
+    callback picked(float);
+    height: 86px;
+    border-radius: 6px;
+    background: #403d39;
+    clip: true;
+    Path {
+        x: 0; y: 0; width: parent.width; height: parent.height;
+        viewbox-width: 1000; viewbox-height: 100;
+        commands: root.area;
+        fill: #f4f4f2;
+    }
+    Rectangle { y: parent.height / 2; height: 1px; background: #8b898799; }
+    Rectangle { x: root.marker * (root.width - 2px); width: 2px; background: #81b64c; }
+    for d in root.dots : Rectangle {
+        x: d.x * root.width - 4.5px;
+        y: d.y * root.height - 4.5px;
+        width: 9px; height: 9px; border-radius: 4.5px;
+        background: d.color;
+        border-width: 1.5px; border-color: #00000059;
+    }
+    TouchArea { clicked => { root.picked(self.mouse-x / root.width); } }
+}
+
+export component Plate inherits Rectangle {
+    in property <string> name;
+    in property <string> initial;
+    in property <string> rating;
+    in property <bool> white-side;
+    in property <string> clock;
+    in property <string> acc;
+    height: 40px;
+    HorizontalLayout {
+        spacing: 10px;
+        padding-left: 2px;
+        Rectangle {
+            width: 32px; height: 32px; border-radius: 4px;
+            background: root.white-side ? #e8e6e3 : #454240;
+            Text { text: root.initial; font-weight: 800; font-size: 15px; color: root.white-side ? #312e2b : #e8e6e3; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text { text: root.name; font-weight: 650; font-size: 15px; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 0; }
+        Text { text: root.rating == "" ? "" : "(" + root.rating + ")"; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        if root.acc != "" : Rectangle {
+            width: acc-t.preferred-width + 16px; height: 24px; y: 8px; border-radius: 4px;
+            background: root.white-side ? #f4f4f2 : #454240;
+            acc-t := Text { text: root.acc; font-size: 12.5px; font-weight: 700; color: root.white-side ? #312e2b : #f4f4f2; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        if root.clock != "" : Rectangle {
+            width: 76px; height: 28px; y: 6px; border-radius: 4px;
+            background: root.white-side ? #e8e6e3 : #2b2926;
+            Text { text: root.clock; font-size: 15px; font-weight: 700; color: root.white-side ? #312e2b : #e8e6e3; horizontal-alignment: right; vertical-alignment: center; x: -10px; width: parent.width; }
+        }
+    }
+}
+
+export component BoardView inherits Rectangle {
+    in property <[PieceItem]> pieces;
+    in property <[DotItem]> dots;
+    in property <[HlItem]> highlights;
+    in property <[ArrowItem]> arrows;
+    in property <color> light: #ebecd0;
+    in property <color> dark: #739552;
+    in property <bool> coords: true;
+    in property <bool> flipped: false;
+    in property <duration> anim: 200ms;
+    in property <int> drag-id: -1;
+    in property <length> drag-x;
+    in property <length> drag-y;
+    in property <int> badge-cls: -1;
+    in property <int> badge-col: 0;
+    in property <int> badge-row: 0;
+    callback pointer-down(length, length);
+    callback pointer-move(length, length);
+    callback pointer-up(length, length);
+
+    property <length> sq: self.width / 8;
+    background: light;
+    border-radius: 3px;
+
+    // dark squares
+    for i in 32 : Rectangle {
+        property <int> r: Math.floor(i / 4);
+        x: (2 * mod(i, 4) + mod(r + 1, 2)) * root.sq;
+        y: r * root.sq;
+        width: root.sq;
+        height: root.sq;
+        background: root.dark;
+    }
+    for h in root.highlights : Rectangle {
+        x: h.col * root.sq; y: h.row * root.sq; width: root.sq; height: root.sq;
+        background: h.color;
+        animate background { duration: 200ms; }
+    }
+    // coordinates
+    if root.coords : Rectangle {
+        for i in 8 : Text {
+            x: 4px; y: i * root.sq + 3px;
+            text: root.flipped ? i + 1 : 8 - i;
+            font-size: root.sq * 0.17; font-weight: 700;
+            color: mod(i, 2) == 1 ? root.light : root.dark;
+        }
+        for i in 8 : Text {
+            property <[string]> files: ["a", "b", "c", "d", "e", "f", "g", "h"];
+            x: (i + 1) * root.sq - self.width - 4px;
+            y: 8 * root.sq - self.height - 3px;
+            text: files[root.flipped ? 7 - i : i];
+            font-size: root.sq * 0.17; font-weight: 700;
+            color: mod(i, 2) == 0 ? root.light : root.dark;
+        }
+    }
+    for d in root.dots : Rectangle {
+        x: d.col * root.sq; y: d.row * root.sq; width: root.sq; height: root.sq;
+        if !d.capture : Rectangle {
+            width: root.sq * 0.34; height: self.width; x: (parent.width - self.width) / 2; y: self.x;
+            border-radius: self.width / 2; background: #00000029;
+        }
+        if d.capture : Rectangle {
+            width: root.sq * 0.9; height: self.width; x: (parent.width - self.width) / 2; y: self.x;
+            border-radius: self.width / 2; border-width: root.sq * 0.08; border-color: #00000029;
+        }
+    }
+    for p[idx] in root.pieces : Image {
+        source: p.img;
+        width: root.sq; height: root.sq;
+        x: idx == root.drag-id ? root.drag-x - root.sq / 2 : p.col * root.sq;
+        y: idx == root.drag-id ? root.drag-y - root.sq / 2 : p.row * root.sq;
+        opacity: p.alpha;
+        z: idx == root.drag-id ? 50 : 1;
+        animate x { duration: idx == root.drag-id ? 0ms : root.anim; easing: ease-in-out; }
+        animate y { duration: idx == root.drag-id ? 0ms : root.anim; easing: ease-in-out; }
+        animate opacity { duration: root.anim; }
+    }
+    for a in root.arrows : Path {
+        x: 0; y: 0; width: root.width; height: root.height; z: 10;
+        viewbox-width: 800; viewbox-height: 800;
+        commands: a.path;
+        fill: a.color;
+    }
+    if root.badge-cls >= 0 : Badge {
+        z: 20;
+        cls: root.badge-cls;
+        size: root.sq * 0.42;
+        x: (root.badge-col + 1) * root.sq - self.width * 0.62;
+        y: root.badge-row * root.sq - self.height * 0.38;
+    }
+    TouchArea {
+        z: 30;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left) {
+                if (e.kind == PointerEventKind.down) { root.pointer-down(self.mouse-x, self.mouse-y); }
+                else if (e.kind == PointerEventKind.up) { root.pointer-up(self.mouse-x, self.mouse-y); }
+            }
+        }
+        moved => { root.pointer-move(self.mouse-x, self.mouse-y); }
+    }
+}

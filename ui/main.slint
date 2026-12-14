@@ -1,0 +1,298 @@
+import { Theme, Btn, EvalBar, EvalGraph, Plate, BoardView, PieceItem, DotItem, HlItem, ArrowItem, KeyDot } from "components.slint";
+import { CoachPanel, EngineLines, MoveListView, GamesPanel, SettingsPanel, MoveRow, LineItem, SumRow, GameItem, ThemeItem, SetItem, ChipItem } from "panels.slint";
+export { PieceItem, DotItem, HlItem, ArrowItem, KeyDot } from "components.slint";
+export { MoveRow, LineItem, SumRow, GameItem, ThemeItem, SetItem, ChipItem } from "panels.slint";
+
+export component App inherits Window {
+    title: "Kibitz";
+    icon: @image-url("../assets/icon.png");
+    min-width: 960px;
+    min-height: 620px;
+    preferred-width: 1320px;
+    preferred-height: 860px;
+    background: Theme.bg;
+
+    // ---- board
+    in-out property <[PieceItem]> pieces;
+    in-out property <[DotItem]> dots;
+    in-out property <[HlItem]> highlights;
+    in-out property <[ArrowItem]> arrows;
+    in-out property <color> light: #ebecd0;
+    in-out property <color> dark: #739552;
+    in-out property <bool> coords: true;
+    in-out property <bool> flipped: false;
+    in-out property <duration> anim: 200ms;
+    in-out property <int> drag-id: -1;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in-out property <int> badge-cls: -1;
+    in-out property <int> badge-col;
+    in-out property <int> badge-row;
+    in-out property <float> eval-win: 50;
+    in-out property <string> eval-label;
+    // ---- plates
+    in-out property <string> top-name;
+    in-out property <string> top-initial;
+    in-out property <string> top-rating;
+    in-out property <bool> top-white;
+    in-out property <string> top-clock;
+    in-out property <string> top-acc;
+    in-out property <string> bot-name;
+    in-out property <string> bot-initial;
+    in-out property <string> bot-rating;
+    in-out property <bool> bot-white: true;
+    in-out property <string> bot-clock;
+    in-out property <string> bot-acc;
+    // ---- side panel
+    in-out property <int> tab: 1;
+    in-out property <int> coach-mode;
+    in-out property <string> coach-title;
+    in-out property <string> coach-detail;
+    in-out property <int> coach-cls;
+    in-out property <string> coach-eval;
+    in-out property <bool> coach-eval-neg;
+    in-out property <string> white-name;
+    in-out property <string> black-name;
+    in-out property <string> opening;
+    in-out property <bool> reviewing;
+    in-out property <float> progress;
+    in-out property <string> status;
+    in-out property <string> error;
+    in-out property <string> acc-w;
+    in-out property <string> acc-b;
+    in-out property <[SumRow]> summary;
+    in-out property <bool> can-retry;
+    in-out property <bool> has-best;
+    in-out property <bool> engine-on: true;
+    in-out property <bool> show-lines: true;
+    in-out property <[LineItem]> lines;
+    in-out property <string> lines-status;
+    in-out property <string> lines-meta;
+    in-out property <[MoveRow]> rows;
+    in-out property <int> active-ply;
+    in-out property <length> scroll-to;
+    in-out property <string> graph-area;
+    in-out property <float> graph-marker;
+    in-out property <[KeyDot]> graph-dots;
+    // ---- games
+    in-out property <int> g-source: 0;
+    in-out property <string> g-user;
+    in-out property <[GameItem]> g-games;
+    in-out property <bool> g-loading;
+    in-out property <string> g-error;
+    // ---- settings
+    in-out property <bool> settings-open: false;
+    in-out property <string> s-engine-path;
+    in-out property <int> s-threads: 4;
+    in-out property <int> s-hash-idx: 3;
+    in-out property <int> s-depth-idx: 1;
+    in-out property <int> s-lines-idx: 2;
+    in-out property <int> s-anim-idx: 2;
+    in-out property <float> s-volume: 0.7;
+    in-out property <bool> s-coords: true;
+    in-out property <bool> s-badges: true;
+    in-out property <bool> s-arrow: true;
+    in-out property <bool> s-tint: true;
+    in-out property <bool> s-figurines: true;
+    in-out property <bool> s-sounds: true;
+    in-out property <int> s-theme-idx: 0;
+    in-out property <int> s-set-idx: 0;
+    in-out property <int> s-max-threads: 8;
+    in-out property <[ThemeItem]> s-themes;
+    in-out property <[SetItem]> s-sets;
+    in-out property <[ChipItem]> s-chips;
+    in-out property <string> s-engine-name;
+    in-out property <string> s-update-status;
+    in-out property <bool> s-update-available;
+    in-out property <bool> s-updating;
+    in-out property <string> s-version;
+    in-out property <string> toast;
+    in-out property <bool> has-game-flag;
+    out property <length> board-px: board.width;
+
+    callback key(int);
+    callback nav(int);
+    callback flip-board();
+    callback toggle-engine();
+    callback graph-picked(float);
+    callback move-picked(int);
+    callback board-down(length, length);
+    callback board-move(length, length);
+    callback board-up(length, length);
+    callback start-review();
+    callback retry();
+    callback prev-key();
+    callback next-key();
+    callback cancel-retry();
+    callback show-answer();
+    callback back-to-game();
+    callback fetch-games();
+    callback open-game(int);
+    callback load-pgn(string);
+    callback open-file();
+    callback new-board();
+    callback source-changed(int);
+    callback settings-changed();
+    callback browse-engine();
+    callback pick-engine(string);
+    callback settings-closed();
+    callback check-update();
+    callback do-update();
+
+    init => { fs.focus(); }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) { root.key(1); return accept; }
+            if (e.text == Key.RightArrow) { root.key(2); return accept; }
+            if (e.text == Key.UpArrow) { root.key(3); return accept; }
+            if (e.text == Key.DownArrow) { root.key(4); return accept; }
+            if (e.text == Key.Escape) { root.key(5); return accept; }
+            if (e.text == "f") { root.key(6); return accept; }
+            if (e.text == "e") { root.key(7); return accept; }
+            if (e.text == "r") { root.key(8); return accept; }
+            if (e.text == "n") { root.key(9); return accept; }
+            return reject;
+        }
+
+        HorizontalLayout {
+            stage := Rectangle {
+                background: Theme.stage;
+                property <length> bs: Math.max(240px, Math.min(self.height - 120px, self.width - 70px));
+                property <length> gx: (self.width - (bs + 42px)) / 2;
+                property <length> gy: (self.height - (bs + 92px)) / 2;
+                Plate {
+                    x: stage.gx + 42px; y: stage.gy; width: stage.bs;
+                    name: root.top-name; initial: root.top-initial; rating: root.top-rating;
+                    white-side: root.top-white; clock: root.top-clock; acc: root.top-acc;
+                }
+                EvalBar {
+                    x: stage.gx; y: stage.gy + 46px; width: 28px; height: stage.bs;
+                    win: root.eval-win; label: root.eval-label; flipped: root.flipped;
+                }
+                board := BoardView {
+                    x: stage.gx + 42px; y: stage.gy + 46px; width: stage.bs; height: stage.bs;
+                    pieces: root.pieces; dots: root.dots; highlights: root.highlights; arrows: root.arrows;
+                    light: root.light; dark: root.dark; coords: root.coords; flipped: root.flipped; anim: root.anim;
+                    drag-id: root.drag-id; drag-x: root.drag-x; drag-y: root.drag-y;
+                    badge-cls: root.badge-cls; badge-col: root.badge-col; badge-row: root.badge-row;
+                    pointer-down(x, y) => { fs.focus(); root.board-down(x, y); }
+                    pointer-move(x, y) => { root.board-move(x, y); }
+                    pointer-up(x, y) => { root.board-up(x, y); }
+                }
+                Plate {
+                    x: stage.gx + 42px; y: stage.gy + 52px + stage.bs; width: stage.bs;
+                    name: root.bot-name; initial: root.bot-initial; rating: root.bot-rating;
+                    white-side: root.bot-white; clock: root.bot-clock; acc: root.bot-acc;
+                }
+            }
+
+            Rectangle {
+                width: 420px;
+                background: Theme.panel;
+                Rectangle { x: 0; width: 1px; background: Theme.line; }
+                VerticalLayout {
+                    // tabs
+                    Rectangle {
+                        height: 48px;
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                        for name[i] in ["Review", "Games"] : Rectangle {
+                            x: 8px + i * 82px; width: 82px;
+                            Text { text: name; font-size: 15px; font-weight: 700; color: root.tab == i ? Theme.text : Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
+                            Rectangle { y: parent.height - 3px; height: 3px; x: 10px; width: parent.width - 20px; background: root.tab == i ? Theme.accent : #00000000; }
+                            TouchArea { clicked => { root.tab = i; } }
+                        }
+                        Rectangle {
+                            x: parent.width - 98px; y: 9px; width: 88px; height: 30px; border-radius: 6px;
+                            background: st.has-hover ? #ffffff14 : #00000000;
+                            Text { text: "Settings"; font-size: 13.5px; font-weight: 650; color: Theme.text2; horizontal-alignment: center; vertical-alignment: center; }
+                            st := TouchArea { clicked => { root.settings-open = true; } }
+                        }
+                    }
+                    if root.tab == 1 : GamesPanel {
+                        source <=> root.g-source; user <=> root.g-user;
+                        games: root.g-games; loading: root.g-loading; error: root.g-error;
+                        fetch => { root.fetch-games(); }
+                        open-game(i) => { root.open-game(i); }
+                        load-pgn(t) => { root.load-pgn(t); }
+                        open-file => { root.open-file(); }
+                        new-board => { root.new-board(); }
+                        source-changed(i) => { root.source-changed(i); }
+                    }
+                    if root.tab == 0 : VerticalLayout {
+                        CoachPanel {
+                            max-h: stage.height * 0.46;
+                            mode: root.coach-mode; title: root.coach-title; detail: root.coach-detail; cls: root.coach-cls;
+                            eval-text: root.coach-eval; eval-neg: root.coach-eval-neg;
+                            white-name: root.white-name; black-name: root.black-name; opening: root.opening;
+                            reviewing: root.reviewing; progress: root.progress; status: root.status; error: root.error;
+                            acc-w: root.acc-w; acc-b: root.acc-b; summary: root.summary;
+                            can-retry: root.can-retry; has-best: root.has-best;
+                            start-review => { root.start-review(); }
+                            retry => { root.retry(); }
+                            prev-key => { root.prev-key(); }
+                            next-key => { root.next-key(); }
+                            cancel-retry => { root.cancel-retry(); }
+                            show-answer => { root.show-answer(); }
+                            back-to-game => { root.back-to-game(); }
+                            open-settings => { root.settings-open = true; }
+                        }
+                        if root.show-lines : EngineLines { lines: root.lines; status: root.lines-status; meta: root.lines-meta; }
+                        MoveListView {
+                            vertical-stretch: 1; min-height: 120px;
+                            rows: root.rows; active: root.active-ply; scroll-to: root.scroll-to;
+                            picked(p) => { root.move-picked(p); }
+                        }
+                        Rectangle {
+                            height: foot.preferred-height;
+                            background: Theme.panel2;
+                            Rectangle { height: 1px; background: Theme.line; }
+                            foot := VerticalLayout {
+                                padding: 10px; padding-top: 9px; spacing: 8px;
+                                EvalGraph {
+                                    area: root.graph-area; marker: root.graph-marker; dots: root.graph-dots;
+                                    picked(r) => { root.graph-picked(r); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Btn { text: "«"; font: 18px; clicked => { root.nav(-2); } }
+                                    Btn { text: "‹"; font: 22px; min-width: 56px; clicked => { root.nav(-1); } }
+                                    Btn { text: "›"; font: 22px; min-width: 56px; clicked => { root.nav(1); } }
+                                    Btn { text: "»"; font: 18px; clicked => { root.nav(2); } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Btn { text: "Engine"; lit: root.engine-on; clicked => { root.toggle-engine(); } }
+                                    Btn { text: "Flip"; clicked => { root.flip-board(); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.settings-open : SettingsPanel {
+        x: 0; y: 0; width: root.width; height: root.height;
+        engine-path <=> root.s-engine-path; threads <=> root.s-threads; hash-idx <=> root.s-hash-idx;
+        depth-idx <=> root.s-depth-idx; lines-idx <=> root.s-lines-idx; anim-idx <=> root.s-anim-idx;
+        volume <=> root.s-volume; coords <=> root.s-coords; badges <=> root.s-badges; arrow <=> root.s-arrow;
+        tint <=> root.s-tint; figurines <=> root.s-figurines; sounds <=> root.s-sounds;
+        theme-idx <=> root.s-theme-idx; set-idx <=> root.s-set-idx;
+        max-threads: root.s-max-threads; themes: root.s-themes; sets: root.s-sets; chips: root.s-chips;
+        engine-name: root.s-engine-name; update-status: root.s-update-status;
+        update-available: root.s-update-available; updating: root.s-updating; version: root.s-version;
+        changed => { root.settings-changed(); }
+        browse => { root.browse-engine(); }
+        pick-engine(p) => { root.pick-engine(p); }
+        close => { root.settings-open = false; root.settings-closed(); fs.focus(); }
+        check-update => { root.check-update(); }
+        do-update => { root.do-update(); }
+    }
+
+    if root.toast != "" : Rectangle {
+        y: root.height - 64px; x: (root.width - self.width) / 2;
+        width: tt.preferred-width + 36px; height: 40px; border-radius: 8px; background: #3c3a37;
+        drop-shadow-blur: 20px; drop-shadow-color: #00000066;
+        tt := Text { text: root.toast; font-weight: 650; font-size: 14px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}

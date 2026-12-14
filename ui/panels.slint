@@ -1,0 +1,499 @@
+import { LineEdit, TextEdit, ComboBox, CheckBox, Slider, SpinBox, ListView } from "std-widgets.slint";
+import { Theme, Cls, Btn, Badge } from "components.slint";
+
+export struct MoveRow {
+    no: string,
+    w-san: string, w-cls: int, w-fig: image, w-has-fig: bool, w-ply: int,
+    b-san: string, b-cls: int, b-fig: image, b-has-fig: bool, b-ply: int,
+}
+export struct LineItem { score: string, neg: bool, pv: string }
+export struct SumRow { label: string, cls: int, wn: int, bn: int }
+export struct GameItem { white: string, black: string, wr: string, br: string, outcome: int, res: string, speed: string, ago: string }
+export struct ThemeItem { name: string, light: color, dark: color }
+export struct SetItem { name: string, a: image, b: image }
+export struct ChipItem { label: string, path: string, on: bool }
+
+// ------------------------------------------------------------------ coach
+
+export component CoachPanel inherits Rectangle {
+    // 0 board only, 1 overview, 2 move, 3 retry waiting, 4 retry right, 5 retry wrong, 6 variation, 7 analysing
+    in property <int> mode: 0;
+    in property <string> title;
+    in property <string> detail;
+    in property <int> cls: 0;
+    in property <string> eval-text;
+    in property <bool> eval-neg;
+    in property <string> white-name;
+    in property <string> black-name;
+    in property <string> opening;
+    in property <bool> reviewing;
+    in property <float> progress;
+    in property <string> status;
+    in property <string> error;
+    in property <string> acc-w;
+    in property <string> acc-b;
+    in property <[SumRow]> summary;
+    in property <bool> can-retry;
+    in property <bool> has-best;
+    in property <length> max-h: 520px;
+    callback start-review();
+    callback retry();
+    callback prev-key();
+    callback next-key();
+    callback cancel-retry();
+    callback show-answer();
+    callback back-to-game();
+    callback open-settings();
+
+    height: Math.min(content.preferred-height, root.max-h);
+    background: Theme.panel;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 14px;
+            spacing: 10px;
+
+            if root.mode == 0 : VerticalLayout {
+                spacing: 6px;
+                Text { text: "Analysis board"; font-size: 16.5px; font-weight: 750; color: Theme.text; }
+                Text { text: "Move pieces to explore, or open the Games tab to load a game."; font-size: 12.5px; color: Theme.muted; wrap: word-wrap; }
+            }
+
+            if root.mode == 1 : VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.white-name; font-size: 16px; font-weight: 750; color: Theme.text; overflow: elide; horizontal-stretch: 0; }
+                    Text { text: "vs"; font-size: 16px; color: Theme.muted; }
+                    Text { text: root.black-name; font-size: 16px; font-weight: 750; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+                }
+                if root.opening != "" : Text { text: root.opening; font-size: 13.5px; color: Theme.text2; wrap: word-wrap; }
+                if root.reviewing : VerticalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 6px; border-radius: 3px; background: #403d39; clip: true;
+                        Rectangle { width: parent.width * root.progress; background: #81b64c; border-radius: 3px; animate width { duration: 300ms; } }
+                    }
+                    Text { text: root.status; font-size: 12.5px; color: Theme.muted; }
+                }
+                if root.error != "" : VerticalLayout {
+                    spacing: 8px;
+                    Text { text: root.error; font-size: 13px; color: #ee6b55; wrap: word-wrap; }
+                    HorizontalLayout { alignment: start; Btn { text: "Engine settings"; clicked => { root.open-settings(); } } }
+                }
+                if root.acc-w != "" : HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 62px; border-radius: 6px; background: #f4f4f2;
+                        VerticalLayout { alignment: center; spacing: 1px;
+                            Text { text: root.acc-w; font-size: 24px; font-weight: 800; color: #312e2b; horizontal-alignment: center; }
+                            Text { text: "Accuracy"; font-size: 11px; color: #312e2bb3; horizontal-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        height: 62px; border-radius: 6px; background: #403d39;
+                        VerticalLayout { alignment: center; spacing: 1px;
+                            Text { text: root.acc-b; font-size: 24px; font-weight: 800; color: #f4f4f2; horizontal-alignment: center; }
+                            Text { text: "Accuracy"; font-size: 11px; color: #f4f4f2b3; horizontal-alignment: center; }
+                        }
+                    }
+                }
+                if root.acc-w != "" : VerticalLayout {
+                    for r in root.summary : Rectangle {
+                        height: 24px;
+                        Text { x: 0; width: 48px; height: parent.height; text: r.wn; horizontal-alignment: center; vertical-alignment: center; font-weight: 750; font-size: 14px; color: r.wn > 0 ? Cls.color(r.cls) : Theme.muted; }
+                        Text { x: parent.width - 48px; width: 48px; height: parent.height; text: r.bn; horizontal-alignment: center; vertical-alignment: center; font-weight: 750; font-size: 14px; color: r.bn > 0 ? Cls.color(r.cls) : Theme.muted; }
+                        HorizontalLayout {
+                            alignment: center; spacing: 8px;
+                            Badge { cls: r.cls; size: 20px; y: (parent.height - 20px) / 2; }
+                            Text { text: r.label; font-size: 14px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                        }
+                    }
+                }
+                if root.acc-w != "" : Btn { text: "Start review"; kind: 1; height: 44px; font: 16px; clicked => { root.start-review(); } }
+            }
+
+            if root.mode == 2 : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Badge { cls: root.cls; size: 30px; y: 0px; }
+                    Text { text: root.title; font-size: 16.5px; font-weight: 750; color: Cls.color(root.cls); vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    if root.eval-text != "" : Rectangle {
+                        width: ev.preferred-width + 16px; height: 24px; y: 3px; border-radius: 4px;
+                        background: root.eval-neg ? #403d39 : #f4f4f2;
+                        ev := Text { text: root.eval-text; font-size: 12.5px; font-weight: 750; color: root.eval-neg ? #f4f4f2 : #312e2b; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                if root.detail != "" : Text { text: root.detail; font-size: 14px; color: Theme.text2; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 6px; padding-top: 4px; alignment: start;
+                    if root.can-retry : Btn { text: "Retry"; clicked => { root.retry(); } }
+                    Btn { text: "‹ Key moment"; kind: 2; clicked => { root.prev-key(); } }
+                    Btn { text: "Key moment ›"; kind: 2; clicked => { root.next-key(); } }
+                }
+            }
+
+            if root.mode == 3 || root.mode == 4 || root.mode == 5 : VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 30px; height: 30px; border-radius: 15px;
+                        background: root.mode == 4 ? #81b64c : root.mode == 5 ? #ee6b55 : #5b8bb0;
+                        Text { text: root.mode == 4 ? "✓" : root.mode == 5 ? "✕" : "?"; font-weight: 900; color: #ffffff; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Text { text: root.title; font-size: 16.5px; font-weight: 750; color: root.mode == 4 ? #81b64c : Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 6px; alignment: start;
+                    Btn { text: "Cancel"; clicked => { root.cancel-retry(); } }
+                    if root.has-best : Btn { text: "Show answer"; kind: 2; clicked => { root.show-answer(); } }
+                }
+            }
+
+            if root.mode == 6 : VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle { width: 30px; height: 30px; border-radius: 15px; background: #6b6965;
+                        Text { text: "⌁"; color: #ffffff; font-size: 18px; font-weight: 900; horizontal-alignment: center; vertical-alignment: center; } }
+                    Text { text: "Exploring a line"; font-size: 16.5px; font-weight: 750; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    if root.eval-text != "" : Rectangle {
+                        width: ev2.preferred-width + 16px; height: 24px; y: 3px; border-radius: 4px;
+                        background: root.eval-neg ? #403d39 : #f4f4f2;
+                        ev2 := Text { text: root.eval-text; font-size: 12.5px; font-weight: 750; color: root.eval-neg ? #f4f4f2 : #312e2b; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                HorizontalLayout { alignment: start; Btn { text: "Back to game"; clicked => { root.back-to-game(); } } }
+            }
+
+            if root.mode == 7 : HorizontalLayout {
+                spacing: 10px;
+                Text { text: "Analysing " + root.title + "…"; font-size: 15px; font-weight: 700; color: Theme.muted; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ engine lines
+
+export component EngineLines inherits Rectangle {
+    in property <[LineItem]> lines;
+    in property <string> status;
+    in property <string> meta;
+    height: col.preferred-height;
+    background: Theme.panel;
+    col := VerticalLayout {
+        padding: 6px; padding-left: 10px; padding-right: 10px; spacing: 2px;
+        for l in root.lines : Rectangle {
+            height: 24px;
+            Rectangle {
+                x: 0; y: 2px; width: 54px; height: 20px; border-radius: 3px;
+                background: l.neg ? #403d39 : #f4f4f2;
+                Text { text: l.score; font-size: 12px; font-weight: 750; color: l.neg ? #f4f4f2 : #312e2b; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Text { x: 62px; width: parent.width - 62px; height: parent.height; text: l.pv; font-size: 13px; color: Theme.text2; vertical-alignment: center; overflow: elide; }
+        }
+        if root.lines.length == 0 : Text { text: root.status; font-size: 13px; color: Theme.muted; height: 24px; vertical-alignment: center; wrap: word-wrap; }
+        if root.meta != "" : Text { text: root.meta; font-size: 11px; color: Theme.muted; horizontal-alignment: right; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+// ------------------------------------------------------------------ move list
+
+component MoveCell inherits Rectangle {
+    in property <string> san;
+    in property <int> cls;
+    in property <image> fig;
+    in property <bool> has-fig;
+    in property <bool> active;
+    callback clicked();
+    height: 26px;
+    border-radius: 4px;
+    background: active ? #ffffff29 : ta.has-hover && san != "" ? #ffffff12 : #00000000;
+    animate background { duration: 100ms; }
+    if root.san != "" : Rectangle {
+        if root.cls >= 0 : Badge { x: 8px; y: (parent.height - self.height) / 2; cls: root.cls; size: 16px; }
+        if root.has-fig : Image { x: 30px; y: (parent.height - 17px) / 2; width: 17px; height: 17px; source: root.fig; }
+        Text { x: root.has-fig ? 48px : 30px; height: parent.height; text: root.san; font-size: 14px; font-weight: 650; color: Theme.text; vertical-alignment: center; }
+    }
+    ta := TouchArea { enabled: root.san != ""; clicked => { root.clicked(); } }
+}
+
+export component MoveListView inherits Rectangle {
+    in property <[MoveRow]> rows;
+    in property <int> active: 0;
+    in property <length> scroll-to: 0px;
+    callback picked(int);
+    changed scroll-to => { lv.content-y = -root.scroll-to; }
+    lv := ListView {
+        for r[i] in root.rows : Rectangle {
+            height: 30px;
+            background: mod(i, 2) == 1 ? #ffffff07 : #00000000;
+            HorizontalLayout {
+                padding-right: 8px;
+                Text { width: 44px; text: r.no; font-size: 13px; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; padding-right: 8px; }
+                MoveCell { san: r.w-san; cls: r.w-cls; fig: r.w-fig; has-fig: r.w-has-fig; active: r.w-ply == root.active; clicked => { root.picked(r.w-ply); } }
+                MoveCell { san: r.b-san; cls: r.b-cls; fig: r.b-fig; has-fig: r.b-has-fig; active: r.b-ply == root.active; clicked => { root.picked(r.b-ply); } }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ games
+
+export component GamesPanel inherits Rectangle {
+    in-out property <int> source: 0; // 0 chess.com, 1 lichess, 2 pgn
+    in-out property <string> user;
+    in property <[GameItem]> games;
+    in property <bool> loading;
+    in property <string> error;
+    callback fetch();
+    callback open-game(int);
+    callback load-pgn(string);
+    callback open-file();
+    callback new-board();
+    callback source-changed(int);
+
+    VerticalLayout {
+        padding: 12px; spacing: 10px;
+        Rectangle {
+            height: 38px; border-radius: 7px; background: #1f1e1c;
+            HorizontalLayout {
+                padding: 3px; spacing: 0px;
+                for name[i] in ["Chess.com", "Lichess", "PGN / FEN"] : Rectangle {
+                    border-radius: 5px;
+                    background: root.source == i ? #3c3a37 : #00000000;
+                    Text { text: name; font-weight: 650; font-size: 14px; color: root.source == i ? Theme.text : Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.source = i; root.source-changed(i); } }
+                }
+            }
+        }
+        if root.source < 2 : HorizontalLayout {
+            spacing: 6px;
+            LineEdit {
+                text <=> root.user;
+                placeholder-text: root.source == 0 ? "Chess.com username" : "Lichess username";
+                accepted => { root.fetch(); }
+            }
+            Btn { text: root.loading ? "Loading…" : "Fetch"; kind: 1; enabled: !root.loading && root.user != ""; clicked => { root.fetch(); } }
+        }
+        if root.error != "" : Text { text: root.error; color: #ee6b55; font-size: 13px; wrap: word-wrap; }
+        if root.source < 2 : ListView {
+            for g[i] in root.games : Rectangle {
+                height: 52px;
+                background: ta.has-hover ? #ffffff14 : #ffffff08;
+                border-radius: 6px;
+                animate background { duration: 100ms; }
+                HorizontalLayout {
+                    padding: 8px; padding-left: 10px; padding-right: 10px; spacing: 10px;
+                    Rectangle {
+                        width: 28px; height: 28px; y: 6px; border-radius: 5px;
+                        background: g.outcome == 1 ? #81b64c : g.outcome == 2 ? #ca3431 : #454240;
+                        Text { text: g.res; font-weight: 800; font-size: 13px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Text { text: "□ " + g.white + (g.wr != "" ? "  " + g.wr : ""); font-size: 13.5px; font-weight: 600; color: Theme.text; overflow: elide; }
+                        Text { text: "■ " + g.black + (g.br != "" ? "  " + g.br : ""); font-size: 13.5px; font-weight: 600; color: Theme.text; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: g.speed; font-size: 12px; color: Theme.muted; horizontal-alignment: right; }
+                        Text { text: g.ago; font-size: 12px; color: Theme.muted; horizontal-alignment: right; }
+                    }
+                }
+                ta := TouchArea { clicked => { root.open-game(i); } }
+            }
+        }
+        if root.source < 2 && root.games.length == 0 && !root.loading && root.error == "" : Text {
+            text: "Enter a username to see recent games. Click one to review it.";
+            color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-alignment: center;
+        }
+        if root.source == 2 : VerticalLayout {
+            spacing: 10px;
+            pgn := TextEdit { placeholder-text: "Paste a PGN or a FEN…"; font-size: 12px; min-height: 200px; }
+            HorizontalLayout {
+                spacing: 6px; alignment: start;
+                Btn { text: "Load & review"; kind: 1; enabled: pgn.text != ""; clicked => { root.load-pgn(pgn.text); } }
+                Btn { text: "Open .pgn file"; clicked => { root.open-file(); } }
+                Btn { text: "New board"; kind: 2; clicked => { root.new-board(); } }
+            }
+        }
+        if root.source == 2 : Rectangle { vertical-stretch: 1; }
+    }
+}
+
+// ------------------------------------------------------------------ settings
+
+component Section inherits Text {
+    font-size: 12px; font-weight: 700; color: Theme.muted;
+}
+
+component Labeled inherits VerticalLayout {
+    in property <string> label;
+    spacing: 5px;
+    Text { text: root.label; font-size: 13px; color: Theme.text2; }
+    @children
+}
+
+export component SettingsPanel inherits Rectangle {
+    in-out property <string> engine-path;
+    in-out property <int> threads: 4;
+    in-out property <int> hash-idx: 3;
+    in-out property <int> depth-idx: 1;
+    in-out property <int> lines-idx: 2;
+    in-out property <int> anim-idx: 2;
+    in-out property <float> volume: 0.7;
+    in-out property <bool> coords: true;
+    in-out property <bool> badges: true;
+    in-out property <bool> arrow: true;
+    in-out property <bool> tint: true;
+    in-out property <bool> figurines: true;
+    in-out property <bool> sounds: true;
+    in-out property <int> theme-idx: 0;
+    in-out property <int> set-idx: 0;
+    in property <int> max-threads: 8;
+    in property <[ThemeItem]> themes;
+    in property <[SetItem]> sets;
+    in property <[ChipItem]> chips;
+    in property <string> engine-name;
+    in property <string> update-status;
+    in property <bool> update-available;
+    in property <bool> updating;
+    in property <string> version;
+    callback changed();
+    callback browse();
+    callback pick-engine(string);
+    callback close();
+    callback check-update();
+    callback do-update();
+
+    background: #00000099;
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        width: Math.min(640px, root.width - 32px);
+        height: Math.min(root.height - 48px, 780px);
+        border-radius: 10px;
+        background: Theme.panel;
+        drop-shadow-blur: 40px; drop-shadow-color: #00000080; drop-shadow-offset-y: 16px;
+        TouchArea { }
+        VerticalLayout {
+            Rectangle {
+                height: 54px;
+                Text { x: 18px; text: "Settings"; font-size: 18px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Rectangle {
+                    x: parent.width - 46px; y: 11px; width: 32px; height: 32px; border-radius: 6px;
+                    background: xt.has-hover ? #ffffff14 : #00000000;
+                    Text { text: "✕"; color: Theme.muted; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+                    xt := TouchArea { clicked => { root.close(); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            }
+            Flickable {
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    width: parent.width;
+                    padding: 18px; padding-top: 14px; spacing: 12px;
+
+                    Section { text: "ENGINE"; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        LineEdit { text <=> root.engine-path; placeholder-text: "Path to Stockfish (auto-detected if empty)"; edited => { root.changed(); } }
+                        Btn { text: "Browse…"; clicked => { root.browse(); } }
+                    }
+                    if root.chips.length > 0 : Rectangle {
+                        height: 28px;
+                        HorizontalLayout {
+                            spacing: 6px; alignment: start;
+                            for c in root.chips : Rectangle {
+                                width: Math.min(260px, ct.preferred-width + 22px); height: 26px; border-radius: 13px;
+                                background: c.on ? #81b64c : #3c3a37;
+                                ct := Text { x: 11px; width: parent.width - 22px; text: c.label; font-size: 12px; color: c.on ? #ffffff : Theme.text2; vertical-alignment: center; overflow: elide; }
+                                TouchArea { clicked => { root.pick-engine(c.path); } }
+                            }
+                        }
+                    }
+                    if root.engine-name != "" : Text { text: "Running: " + root.engine-name; font-size: 12.5px; color: Theme.muted; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Labeled { label: "Threads"; SpinBox { value <=> root.threads; minimum: 1; maximum: root.max-threads; edited(v) => { root.changed(); } } }
+                        Labeled { label: "Hash (MB)"; ComboBox { model: ["64", "128", "256", "512", "1024", "2048", "4096"]; current-index <=> root.hash-idx; selected(v) => { root.changed(); } } }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Labeled { label: "Review depth"; ComboBox { model: ["Fast (12)", "Balanced (16)", "Deep (20)", "Very deep (24)"]; current-index <=> root.depth-idx; selected(v) => { root.changed(); } } }
+                        Labeled { label: "Engine lines"; ComboBox { model: ["1", "2", "3", "4", "5"]; current-index <=> root.lines-idx; selected(v) => { root.changed(); } } }
+                    }
+
+                    Section { text: "BOARD"; }
+                    Rectangle {
+                        height: 2 * 78px;
+                        for t[i] in root.themes : Rectangle {
+                            x: mod(i, 4) * (parent.width / 4); y: floor(i / 4) * 78px;
+                            width: parent.width / 4 - 8px; height: 70px;
+                            border-radius: 7px; border-width: 2px;
+                            border-color: root.theme-idx == i ? #81b64c : #00000000;
+                            Rectangle {
+                                x: 6px; y: 6px; width: parent.width - 12px; height: 36px; border-radius: 4px; background: t.light; clip: true;
+                                for k in 8 : Rectangle {
+                                    x: (mod(k, 4) * 2 + (k < 4 ? 1 : 0)) * (parent.width / 8); y: floor(k / 4) * 18px;
+                                    width: parent.width / 8; height: 18px; background: t.dark;
+                                }
+                            }
+                            Text { y: 46px; width: parent.width; text: t.name; font-size: 12px; color: Theme.text2; horizontal-alignment: center; }
+                            TouchArea { clicked => { root.theme-idx = i; root.changed(); } }
+                        }
+                    }
+                    Rectangle {
+                        height: 48px;
+                        for s[i] in root.sets : Rectangle {
+                            x: i * (parent.width / 6); width: parent.width / 6 - 8px; height: 44px;
+                            border-radius: 7px; border-width: 2px; background: #3c3a37;
+                            border-color: root.set-idx == i ? #81b64c : #00000000;
+                            Image { x: parent.width / 2 - 32px; y: 5px; width: 32px; height: 32px; source: s.a; }
+                            Image { x: parent.width / 2; y: 5px; width: 32px; height: 32px; source: s.b; }
+                            TouchArea { clicked => { root.set-idx = i; root.changed(); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Labeled { label: "Animation"; ComboBox { model: ["Off", "Fast", "Normal", "Slow"]; current-index <=> root.anim-idx; selected(v) => { root.changed(); } } }
+                        Labeled { label: "Volume"; Slider { value <=> root.volume; minimum: 0; maximum: 1; changed(v) => { root.changed(); } } }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 8px;
+                            CheckBox { text: "Coordinates"; checked <=> root.coords; toggled => { root.changed(); } }
+                            CheckBox { text: "Best-move arrow"; checked <=> root.arrow; toggled => { root.changed(); } }
+                            CheckBox { text: "Figurine notation"; checked <=> root.figurines; toggled => { root.changed(); } }
+                        }
+                        VerticalLayout {
+                            spacing: 8px;
+                            CheckBox { text: "Review icons on board"; checked <=> root.badges; toggled => { root.changed(); } }
+                            CheckBox { text: "Color last move by quality"; checked <=> root.tint; toggled => { root.changed(); } }
+                            CheckBox { text: "Sounds"; checked <=> root.sounds; toggled => { root.changed(); } }
+                        }
+                    }
+
+                    Section { text: "UPDATES"; }
+                    Text { text: "Kibitz " + root.version; font-size: 13px; color: Theme.text2; }
+                    Text { text: root.update-status; font-size: 12.5px; color: Theme.muted; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 6px; alignment: start;
+                        Btn { text: "Check for updates"; enabled: !root.updating; clicked => { root.check-update(); } }
+                        Btn { text: root.updating ? "Updating…" : "Update & restart"; kind: 1; enabled: root.update-available && !root.updating; clicked => { root.do-update(); } }
+                    }
+
+                    Section { text: "SHORTCUTS"; }
+                    Text { text: "← → move · ↑ ↓ start / end · F flip · E engine · R retry · N next key moment · Esc leave line"; font-size: 12.5px; color: Theme.muted; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

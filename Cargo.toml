@@ -1,0 +1,30 @@
+[package]
+name = "kibitz"
+version = "0.2.0"
+edition = "2021"
+description = "Native chess game review (Slint + Stockfish)"
+build = "build.rs"
+
+[dependencies]
+slint = "1.19"
+shakmaty = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "3"
+dirs = "6"
+rfd = "0.17"
+rodio = { version = "0.22", default-features = false, features = ["playback"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = 3
+lto = "off"
+codegen-units = 16
+incremental = true
+debug = false
+strip = true
+
+[profile.dev]
+opt-level = 1

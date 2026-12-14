@@ -4,12 +4,13 @@ use crate::engine::{self, EngineConfig, EngineHandle, Event, Job, Score, PV};
 use crate::game::{self, king_aware_to, Game};
 use crate::importers::{self, Imported};
 use crate::review::{self, Cls, MoveReview, PosEval};
-use crate::settings::{Settings, ANIM_OPTS, DEPTH_OPTS, HASH_OPTS, SETS, THEMES};
+use crate::settings::{Settings, ACCENTS, ANIM_OPTS, APP_THEMES, DEPTH_OPTS, HASH_OPTS, SETS, THEMES};
 use crate::sound::{Kind, Sound};
 use crate::{openings, update};
-use crate::{App, ArrowItem, ChipItem, DotItem, GameItem, HlItem, KeyDot, LineItem, MoveRow, PieceItem, SetItem, SumRow, ThemeItem};
+use crate::{App, Theme, ArrowItem, ChipItem, DotItem, GameItem, HlItem, KeyDot, LineItem, MoveRow, PieceItem, SetItem, SumRow, ThemeItem};
 use shakmaty::{Chess, Color, Move, Position, Role, Square};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::winit_030::{winit, WinitWindowAccessor};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -22,6 +23,7 @@ enum Msg {
     FileText(String),
     EnginePath(String),
     UpdateChecked(Result<u32, String>),
+    UpdateAuto(Result<u32, String>),
     UpdateDone(Result<std::path::PathBuf, String>),
 }
 
@@ -29,6 +31,12 @@ struct Slot {
     role: Role,
     color: Color,
     sq: Option<Square>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Ann {
+    Sq(Square, u8),
+    Arrow(Square, Square, u8),
 }
 
 struct VarMove {
@@ -72,6 +80,12 @@ struct State {
     imgs: HashMap<(usize, usize, usize), slint::Image>,
     update_available: bool,
     toast_n: u64,
+    ann: Vec<Ann>,
+    ann_drag: Option<(Square, u8)>,
+    ann_hover: Option<Square>,
+    ann_fen: String,
+    base_arrows: Vec<ArrowItem>,
+    base_hl: Vec<HlItem>,
 }
 
 // ------------------------------------------------------------------ assets
@@ -176,26 +190,125 @@ fn square_at(x: f32, y: f32, board: f32, flipped: bool) -> Option<Square> {
 fn arrow_path(from: Square, to: Square, flipped: bool, w: f32) -> String {
     let (fc, fr) = disp(from, flipped);
     let (tc, tr) = disp(to, flipped);
-    let (x1, y1, x2, y2) = ((fc + 0.5) * 100.0, (fr + 0.5) * 100.0, (tc + 0.5) * 100.0, (tr + 0.5) * 100.0);
-    let (dx, dy) = (x2 - x1, y2 - y1);
-    let len = (dx * dx + dy * dy).sqrt().max(1.0);
-    let (ux, uy) = (dx / len, dy / len);
-    let (px, py) = (-uy, ux);
-    let head = 36.0 * w.max(0.7);
-    let hw = 30.0 * w;
-    let sw = 11.0 * w;
-    let (bx, by) = (x2 - ux * head, y2 - uy * head);
+    let sp = ((fc + 0.5) * 100.0, (fr + 0.5) * 100.0);
+    let tp = ((tc + 0.5) * 100.0, (tr + 0.5) * 100.0);
+    let (dc, dr) = ((tc - fc).abs(), (tr - fr).abs());
+    let knight = (dc == 1.0 && dr == 2.0) || (dc == 2.0 && dr == 1.0);
+    let pts: Vec<(f32, f32)> = if knight {
+        let e = if dr > dc { (sp.0, tp.1) } else { (tp.0, sp.1) };
+        vec![sp, e, tp]
+    } else {
+        vec![sp, tp]
+    };
+    let (sw, hw, head) = (11.0 * w, 30.0 * w, 36.0 * w.max(0.7));
+    let unit = |a: (f32, f32), b: (f32, f32)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let l = (dx * dx + dy * dy).sqrt().max(1.0);
+        (dx / l, dy / l)
+    };
     let p = |x: f32, y: f32| format!("{:.1} {:.1}", x, y);
-    format!(
-        "M {} L {} L {} L {} L {} L {} L {} Z",
-        p(x1 + px * sw, y1 + py * sw),
-        p(bx + px * sw, by + py * sw),
-        p(bx + px * hw, by + py * hw),
-        p(x2, y2),
-        p(bx - px * hw, by - py * hw),
-        p(bx - px * sw, by - py * sw),
-        p(x1 - px * sw, y1 - py * sw)
-    )
+    let n = pts.len();
+    let (ux, uy) = unit(pts[n - 2], pts[n - 1]);
+    let base = (pts[n - 1].0 - ux * head, pts[n - 1].1 - uy * head);
+    let mut out = String::new();
+    for i in 0..n - 1 {
+        let (ux, uy) = unit(pts[i], pts[i + 1]);
+        let (px, py) = (-uy, ux);
+        let p0 = if i > 0 { (pts[i].0 - ux * sw, pts[i].1 - uy * sw) } else { pts[i] };
+        let p1 = if i == n - 2 { base } else { (pts[i + 1].0 + ux * sw, pts[i + 1].1 + uy * sw) };
+        out += &format!(
+            "M {} L {} L {} L {} Z ",
+            p(p0.0 + px * sw, p0.1 + py * sw),
+            p(p1.0 + px * sw, p1.1 + py * sw),
+            p(p1.0 - px * sw, p1.1 - py * sw),
+            p(p0.0 - px * sw, p0.1 - py * sw)
+        );
+    }
+    let (px, py) = (-uy, ux);
+    out += &format!("M {} L {} L {} Z", p(base.0 + px * hw, base.1 + py * hw), p(pts[n - 1].0, pts[n - 1].1), p(base.0 - px * hw, base.1 - py * hw));
+    out
+}
+
+fn ann_arrow_color(m: u8) -> slint::Color {
+    match m {
+        1 => rgb(0x5fb338, 225),
+        2 => rgb(0xe5534b, 225),
+        3 => rgb(0x3d8fd9, 225),
+        _ => rgb(0xffaa00, 225),
+    }
+}
+
+fn ann_sq_color(m: u8) -> slint::Color {
+    match m {
+        1 => rgb(0x73bf46, 190),
+        2 => rgb(0xeb6150, 205),
+        3 => rgb(0x3d8fd9, 190),
+        _ => rgb(0xeb6150, 205),
+    }
+}
+
+fn push_overlay(ui: &App, st: &State) {
+    let mut hl = st.base_hl.clone();
+    let mut ar = st.base_arrows.clone();
+    for a in &st.ann {
+        match *a {
+            Ann::Sq(sq, m) => {
+                let (c, r) = disp(sq, st.flipped);
+                hl.push(HlItem { col: c as i32, row: r as i32, color: ann_sq_color(m) });
+            }
+            Ann::Arrow(f, t, m) => ar.push(ArrowItem { path: arrow_path(f, t, st.flipped, 0.85).into(), color: ann_arrow_color(m) }),
+        }
+    }
+    if let (Some((from, m)), Some(h)) = (st.ann_drag, st.ann_hover) {
+        if h != from {
+            let mut c = ann_arrow_color(m);
+            c = slint::Color::from_argb_u8(150, c.red(), c.green(), c.blue());
+            ar.push(ArrowItem { path: arrow_path(from, h, st.flipped, 0.85).into(), color: c });
+        }
+    }
+    ui.set_highlights(ModelRc::new(VecModel::from(hl)));
+    ui.set_arrows(ModelRc::new(VecModel::from(ar)));
+}
+
+fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let ch = |s: u32| {
+        let (x, y) = (((a >> s) & 255) as f32, ((b >> s) & 255) as f32);
+        ((x + (y - x) * t).round() as u32).min(255)
+    };
+    (ch(16) << 16) | (ch(8) << 8) | ch(0)
+}
+
+fn apply_theme(ui: &App, s: &Settings) {
+    let t = APP_THEMES.iter().find(|t| t.0 == s.app_theme).unwrap_or(&APP_THEMES[0]);
+    let acc = ACCENTS.iter().find(|a| a.0 == s.accent).map(|a| a.1).unwrap_or(ACCENTS[0].1);
+    let g = ui.global::<Theme>();
+    g.set_bg(rgb(t.1, 255));
+    g.set_stage(rgb(t.2, 255));
+    g.set_stage2(rgb(t.3, 255));
+    g.set_panel(rgb(t.4, 255));
+    g.set_panel2(rgb(t.5, 255));
+    g.set_btn(rgb(t.6, 255));
+    g.set_btn_hi(rgb(mix(t.6, t.7, 0.09), 255));
+    g.set_btn_lo(rgb(mix(t.6, if t.10 { 0x000000 } else { 0x000000 }, 0.16), 255));
+    g.set_text(rgb(t.7, 255));
+    g.set_text2(rgb(t.8, 255));
+    g.set_muted(rgb(t.9, 255));
+    if t.10 {
+        g.set_line(rgb(0x000000, 22));
+        g.set_hover(rgb(0x000000, 18));
+        g.set_faint(rgb(0x000000, 10));
+        g.set_active(rgb(0x000000, 30));
+    } else {
+        g.set_line(rgb(0xffffff, 18));
+        g.set_hover(rgb(0xffffff, 20));
+        g.set_faint(rgb(0xffffff, 8));
+        g.set_active(rgb(0xffffff, 41));
+    }
+    g.set_accent(rgb(acc, 255));
+    g.set_accent_hi(rgb(mix(acc, 0xffffff, 0.14), 255));
+    g.set_accent_lo(rgb(mix(acc, 0x000000, 0.14), 255));
+    g.set_accent_edge(rgb(mix(acc, 0x000000, 0.38), 255));
+    g.set_accent_dim(rgb(mix(acc, t.4, 0.55), 255));
 }
 
 fn arrow_for(pos: &Chess, uci: &str, flipped: bool, w: f32, color: slint::Color) -> Option<ArrowItem> {
@@ -405,6 +518,11 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
     sync_pieces(st, 0);
     let pos = st.pos().clone();
     let flipped = st.flipped;
+    let fen_now = game::fen_of(&pos);
+    if fen_now != st.ann_fen {
+        st.ann.clear();
+        st.ann_fen = fen_now;
+    }
 
     // theme
     let (l, d) = st.theme();
@@ -444,7 +562,7 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
             hl.push(HlItem { col: c as i32, row: r as i32, color: rgb(0xe03c2e, 120) });
         }
     }
-    ui.set_highlights(ModelRc::new(VecModel::from(hl)));
+    st.base_hl = hl;
 
     // dots
     let mut dots = vec![];
@@ -504,7 +622,8 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
             }
         }
     }
-    ui.set_arrows(ModelRc::new(VecModel::from(arrows)));
+    st.base_arrows = arrows;
+    push_overlay(ui, st);
 
     let items: Vec<LineItem> = lines
         .iter()
@@ -555,6 +674,7 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
     ui.set_bot_acc(ba.into());
 
     // coach
+    ui.set_game_title(if st.free { "Analysis board".to_string() } else { format!("{} vs {}", wn, bn) }.into());
     ui.set_white_name(wn.into());
     ui.set_black_name(bn.into());
     let opening = (0..=st.cur.min(st.n())).rev().find_map(|i| openings::opening_name(&st.game.positions[i])).map(|(e, n)| format!("{e} · {n}")).unwrap_or_default();
@@ -935,6 +1055,8 @@ fn push_settings(ui: &App, st: &mut State) {
     ui.set_s_sounds(s.sounds);
     ui.set_s_theme_idx(THEMES.iter().position(|t| t.0 == s.board_theme).unwrap_or(0) as i32);
     ui.set_s_set_idx(st.set_idx() as i32);
+    ui.set_s_app_theme_idx(APP_THEMES.iter().position(|t| t.0 == s.app_theme).unwrap_or(0) as i32);
+    ui.set_s_accent_idx(ACCENTS.iter().position(|a| a.0 == s.accent).unwrap_or(0) as i32);
     ui.set_s_max_threads(std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(8));
     let chips: Vec<ChipItem> = st
         .engines
@@ -964,6 +1086,8 @@ fn read_settings(ui: &App, st: &mut State) {
     s.figurines = ui.get_s_figurines();
     s.sounds = ui.get_s_sounds();
     s.board_theme = THEMES[(ui.get_s_theme_idx().max(0) as usize).min(THEMES.len() - 1)].0.to_string();
+    s.app_theme = APP_THEMES[(ui.get_s_app_theme_idx().max(0) as usize).min(APP_THEMES.len() - 1)].0.to_string();
+    s.accent = ACCENTS[(ui.get_s_accent_idx().max(0) as usize).min(ACCENTS.len() - 1)].0.to_string();
     s.piece_set = SETS[(ui.get_s_set_idx().max(0) as usize).min(SETS.len() - 1)].to_string();
 }
 
@@ -994,6 +1118,7 @@ pub fn run(arg: Option<String>) {
         let _ = etx.send(Msg::Engine(e));
     }));
     let settings = Settings::load();
+    ui.window().set_size(slint::LogicalSize::new(settings.win_w.clamp(960, 4000) as f32, settings.win_h.clamp(620, 3000) as f32));
     let start = game::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
     let st = Rc::new(RefCell::new(State {
         eng,
@@ -1029,6 +1154,12 @@ pub fn run(arg: Option<String>) {
         imgs: HashMap::new(),
         update_available: false,
         toast_n: 0,
+        ann: vec![],
+        ann_drag: None,
+        ann_hover: None,
+        ann_fen: String::new(),
+        base_arrows: vec![],
+        base_hl: vec![],
         s: settings,
     }));
 
@@ -1049,8 +1180,13 @@ pub fn run(arg: Option<String>) {
             })
             .collect();
         ui.set_s_sets(ModelRc::new(VecModel::from(sets)));
+        let app_themes: Vec<ThemeItem> = APP_THEMES.iter().map(|t| ThemeItem { name: t.0.into(), light: rgb(t.2, 255), dark: rgb(t.4, 255) }).collect();
+        ui.set_s_app_themes(ModelRc::new(VecModel::from(app_themes)));
+        let accents: Vec<slint::Color> = ACCENTS.iter().map(|a| rgb(a.1, 255)).collect();
+        ui.set_s_accents(ModelRc::new(VecModel::from(accents)));
         ui.set_s_version(update::version().into());
         ui.set_g_user(s.s.chesscom_user.clone().into());
+        apply_theme(&ui, &s.s);
         push_settings(&ui, &mut s);
         apply_engine(&mut s);
         let mut s2 = s;
@@ -1082,6 +1218,10 @@ pub fn run(arg: Option<String>) {
     // ---- board interaction
     cb!(on_board_down, |s, u, x, y| {
         let board = u.get_board_px();
+        if !s.ann.is_empty() {
+            s.ann.clear();
+            push_overlay(&u, &s);
+        }
         let Some(sq) = square_at(x, y, board, s.flipped) else { return };
         let pos = s.pos().clone();
         if let Some(sel) = s.selected {
@@ -1130,6 +1270,95 @@ pub fn run(arg: Option<String>) {
         }
         refresh(&u, &mut s, false);
     });
+
+    cb!(on_board_rdown, |s, u, x, y, m| {
+        let sq = square_at(x, y, u.get_board_px(), s.flipped);
+        s.ann_drag = sq.map(|q| (q, m as u8));
+        s.ann_hover = sq;
+        push_overlay(&u, &s);
+    });
+    cb!(on_board_rmove, |s, u, x, y| {
+        if s.ann_drag.is_some() {
+            let h = square_at(x, y, u.get_board_px(), s.flipped);
+            if h != s.ann_hover {
+                s.ann_hover = h;
+                push_overlay(&u, &s);
+            }
+        }
+    });
+    cb!(on_board_rup, |s, u, x, y, _m| {
+        if let Some((from, m)) = s.ann_drag.take() {
+            let to = square_at(x, y, u.get_board_px(), s.flipped).unwrap_or(from);
+            let a = if to == from { Ann::Sq(from, m) } else { Ann::Arrow(from, to, m) };
+            if let Some(i) = s.ann.iter().position(|e| *e == a) {
+                s.ann.remove(i);
+            } else {
+                s.ann.push(a);
+            }
+            s.ann_hover = None;
+            push_overlay(&u, &s);
+        }
+    });
+    cb!(on_line_picked, |s, u, i| {
+        if s.retry_waiting() {
+            return;
+        }
+        let lines = current_lines(&s);
+        if let Some(l) = lines.get(i as usize) {
+            let pos = s.pos().clone();
+            if let Some(m) = l.pv.first().and_then(|u| game::move_from_uci(&pos, u)) {
+                user_move(&u, &mut s, m);
+            }
+        }
+    });
+
+    // ---- window chrome (custom title bar)
+    {
+        let w = ui.as_weak();
+        ui.on_drag_window(move || {
+            if let Some(u) = w.upgrade() {
+                u.window().with_winit_window(|win| {
+                    let _ = win.drag_window();
+                });
+            }
+        });
+        let w = ui.as_weak();
+        ui.on_resize_edge(move |h| {
+            use winit::window::ResizeDirection as D;
+            let dir = match h {
+                1 => D::North,
+                2 => D::South,
+                3 => D::West,
+                4 => D::East,
+                5 => D::NorthWest,
+                6 => D::NorthEast,
+                7 => D::SouthWest,
+                _ => D::SouthEast,
+            };
+            if let Some(u) = w.upgrade() {
+                u.window().with_winit_window(|win| {
+                    let _ = win.drag_resize_window(dir);
+                });
+            }
+        });
+        let w = ui.as_weak();
+        ui.on_toggle_maximize(move || {
+            if let Some(u) = w.upgrade() {
+                let m = u.window().is_maximized();
+                u.window().set_maximized(!m);
+                u.set_is_max(!m);
+            }
+        });
+        let w = ui.as_weak();
+        ui.on_minimize(move || {
+            if let Some(u) = w.upgrade() {
+                u.window().set_minimized(true);
+            }
+        });
+        ui.on_close_app(|| {
+            let _ = slint::quit_event_loop();
+        });
+    }
 
     // ---- navigation
     cb!(on_nav, |s, u, d| {
@@ -1332,6 +1561,7 @@ pub fn run(arg: Option<String>) {
         let old_depth = s.s.review_depth;
         let old_lines = s.s.live_lines;
         read_settings(&u, &mut s);
+        apply_theme(&u, &s.s);
         s.s.save();
         if old_set != s.s.piece_set || true {
             s.rows_dirty = true;
@@ -1383,6 +1613,16 @@ pub fn run(arg: Option<String>) {
         });
     });
 
+    // background update check: at startup, then every 30 minutes
+    {
+        let tx = tx.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(4));
+            let _ = tx.send(Msg::UpdateAuto(update::check()));
+            std::thread::sleep(Duration::from_secs(30 * 60));
+        });
+    }
+
     // ---- message pump
     let timer = slint::Timer::default();
     {
@@ -1390,6 +1630,10 @@ pub fn run(arg: Option<String>) {
         let w = ui.as_weak();
         timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), move || {
             let Some(u) = w.upgrade() else { return };
+            let mx = u.window().is_maximized();
+            if mx != u.get_is_max() {
+                u.set_is_max(mx);
+            }
             let mut dirty = false;
             while let Ok(m) = rx.try_recv() {
                 let mut s = st.borrow_mut();
@@ -1452,6 +1696,15 @@ pub fn run(arg: Option<String>) {
                         apply_engine(&mut s);
                         dirty = true;
                     }
+                    Msg::UpdateAuto(r) => {
+                        if let Ok(n) = r {
+                            if n > 0 {
+                                s.update_available = true;
+                                u.set_s_update_available(true);
+                                u.set_s_update_status(format!("{n} new change{} available.", if n == 1 { "" } else { "s" }).into());
+                            }
+                        }
+                    }
                     Msg::UpdateChecked(r) => match r {
                         Ok(0) => {
                             u.set_s_update_available(false);
@@ -1485,7 +1738,16 @@ pub fn run(arg: Option<String>) {
     }
 
     ui.run().unwrap();
-    st.borrow().s.save();
+    {
+        let mut b = st.borrow_mut();
+        let sz = ui.window().size();
+        let sf = ui.window().scale_factor();
+        if !ui.window().is_maximized() && sz.width > 200 {
+            b.s.win_w = (sz.width as f32 / sf) as u32;
+            b.s.win_h = (sz.height as f32 / sf) as u32;
+        }
+        b.s.save();
+    }
 }
 
 /// Cheap refresh used for streaming engine data (keeps piece animation untouched).

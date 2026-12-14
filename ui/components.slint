@@ -6,16 +6,26 @@ export struct ArrowItem { path: string, color: color }
 export struct KeyDot { x: float, y: float, color: color }
 
 export global Theme {
-    out property <color> bg: #1f1e1c;
-    out property <color> stage: #2b2926;
-    out property <color> panel: #262522;
-    out property <color> panel2: #2f2d2a;
-    out property <color> line: #ffffff12;
-    out property <color> text: #f1efec;
-    out property <color> text2: #c9c6c1;
-    out property <color> muted: #8f8c87;
-    out property <color> accent: #81b64c;
-    out property <color> btn: #3c3a37;
+    in-out property <color> bg: #1f1e1c;
+    in-out property <color> stage: #2b2926;
+    in-out property <color> stage2: #22211f;
+    in-out property <color> panel: #262522;
+    in-out property <color> panel2: #2f2d2a;
+    in-out property <color> line: #ffffff12;
+    in-out property <color> text: #f1efec;
+    in-out property <color> text2: #c9c6c1;
+    in-out property <color> muted: #8f8c87;
+    in-out property <color> accent: #81b64c;
+    in-out property <color> accent-hi: #8fc455;
+    in-out property <color> accent-lo: #6d9b3e;
+    in-out property <color> accent-edge: #537133;
+    in-out property <color> accent-dim: #4d6b2d;
+    in-out property <color> btn: #3c3a37;
+    in-out property <color> btn-hi: #4a4744;
+    in-out property <color> btn-lo: #34322f;
+    in-out property <color> hover: #ffffff14;
+    in-out property <color> faint: #ffffff08;
+    in-out property <color> active: #ffffff29;
 }
 
 export global Cls {
@@ -43,9 +53,9 @@ export component Btn inherits Rectangle {
     height: 34px;
     border-radius: 6px;
     opacity: enabled ? 1 : 0.45;
-    background: kind == 1 ? (ta.pressed ? #6d9b3e : ta.has-hover ? #8fc455 : #81b64c)
-        : kind == 2 ? (ta.has-hover ? #ffffff14 : #00000000)
-        : lit ? #4d6b2d : (ta.pressed ? #34322f : ta.has-hover ? #4a4744 : #3c3a37);
+    background: kind == 1 ? (ta.pressed ? Theme.accent-lo : ta.has-hover ? Theme.accent-hi : Theme.accent)
+        : kind == 2 ? (ta.has-hover ? Theme.hover : #00000000)
+        : lit ? Theme.accent-dim : (ta.pressed ? Theme.btn-lo : ta.has-hover ? Theme.btn-hi : Theme.btn);
     animate background { duration: 120ms; }
     // primary buttons get the chess.com "pressable" edge
     if kind == 1 : Rectangle {
@@ -54,7 +64,7 @@ export component Btn inherits Rectangle {
         width: parent.width;
         z: -1;
         border-radius: 6px;
-        background: #537133;
+        background: Theme.accent-edge;
     }
     HorizontalLayout {
         padding-left: 14px;
@@ -83,6 +93,11 @@ export component Badge inherits Rectangle {
     background: Cls.color(cls);
     border-width: size * 0.03;
     border-color: #00000030;
+    property <float> t: 0;
+    init => { t = 1; }
+    animate t { duration: 320ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    opacity: Math.min(1, t * 2);
+    transform-scale: 0.4 + 0.6 * t;
     if cls == 0 || cls == 1 || cls == 7 || cls == 8 || cls == 10 : Text {
         width: parent.width;
         height: parent.height;
@@ -174,7 +189,7 @@ export component EvalGraph inherits Rectangle {
         fill: #f4f4f2;
     }
     Rectangle { y: parent.height / 2; height: 1px; background: #8b898799; }
-    Rectangle { x: root.marker * (root.width - 2px); width: 2px; background: #81b64c; }
+    Rectangle { x: root.marker * (root.width - 2px); width: 2px; background: Theme.accent; }
     for d in root.dots : Rectangle {
         x: d.x * root.width - 4.5px;
         y: d.y * root.height - 4.5px;
@@ -236,6 +251,9 @@ export component BoardView inherits Rectangle {
     callback pointer-down(length, length);
     callback pointer-move(length, length);
     callback pointer-up(length, length);
+    callback rpointer-down(length, length, int);
+    callback rpointer-up(length, length, int);
+    callback rpointer-move(length, length);
 
     property <length> sq: self.width / 8;
     background: light;
@@ -306,6 +324,7 @@ export component BoardView inherits Rectangle {
         size: root.sq * 0.42;
         x: (root.badge-col + 1) * root.sq - self.width * 0.62;
         y: root.badge-row * root.sq - self.height * 0.38;
+        animate x, y { duration: 180ms; easing: ease-out; }
     }
     TouchArea {
         z: 30;
@@ -313,8 +332,11 @@ export component BoardView inherits Rectangle {
             if (e.button == PointerEventButton.left) {
                 if (e.kind == PointerEventKind.down) { root.pointer-down(self.mouse-x, self.mouse-y); }
                 else if (e.kind == PointerEventKind.up) { root.pointer-up(self.mouse-x, self.mouse-y); }
+            } else if (e.button == PointerEventButton.right) {
+                if (e.kind == PointerEventKind.down) { root.rpointer-down(self.mouse-x, self.mouse-y, e.modifiers.control ? 2 : e.modifiers.shift ? 1 : e.modifiers.alt ? 3 : 0); }
+                else if (e.kind == PointerEventKind.up) { root.rpointer-up(self.mouse-x, self.mouse-y, e.modifiers.control ? 2 : e.modifiers.shift ? 1 : e.modifiers.alt ? 3 : 0); }
             }
         }
-        moved => { root.pointer-move(self.mouse-x, self.mouse-y); }
+        moved => { root.pointer-move(self.mouse-x, self.mouse-y); root.rpointer-move(self.mouse-x, self.mouse-y); }
     }
 }

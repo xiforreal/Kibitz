@@ -6,7 +6,7 @@ description = "Native chess game review (Slint + Stockfish)"
 build = "build.rs"
 
 [dependencies]
-slint = "1.19"
+slint = { version = "1.19", features = ["unstable-winit-030"] }
 shakmaty = "0.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

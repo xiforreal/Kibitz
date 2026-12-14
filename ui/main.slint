@@ -1,5 +1,6 @@
 import { Theme, Btn, EvalBar, EvalGraph, Plate, BoardView, PieceItem, DotItem, HlItem, ArrowItem, KeyDot } from "components.slint";
 import { CoachPanel, EngineLines, MoveListView, GamesPanel, SettingsPanel, MoveRow, LineItem, SumRow, GameItem, ThemeItem, SetItem, ChipItem } from "panels.slint";
+export { Theme } from "components.slint";
 export { PieceItem, DotItem, HlItem, ArrowItem, KeyDot } from "components.slint";
 export { MoveRow, LineItem, SumRow, GameItem, ThemeItem, SetItem, ChipItem } from "panels.slint";
 
@@ -10,7 +11,8 @@ export component App inherits Window {
     min-height: 620px;
     preferred-width: 1320px;
     preferred-height: 860px;
-    background: Theme.bg;
+    no-frame: true;
+    background: transparent;
 
     // ---- board
     in-out property <[PieceItem]> pieces;
@@ -101,6 +103,10 @@ export component App inherits Window {
     in-out property <[ThemeItem]> s-themes;
     in-out property <[SetItem]> s-sets;
     in-out property <[ChipItem]> s-chips;
+    in-out property <[ThemeItem]> s-app-themes;
+    in-out property <[color]> s-accents;
+    in-out property <int> s-app-theme-idx: 0;
+    in-out property <int> s-accent-idx: 0;
     in-out property <string> s-engine-name;
     in-out property <string> s-update-status;
     in-out property <bool> s-update-available;
@@ -110,6 +116,19 @@ export component App inherits Window {
     in-out property <bool> has-game-flag;
     out property <length> board-px: board.width;
 
+    in-out property <bool> is-max: false;
+    in-out property <float> intro: 0;
+    in-out property <string> game-title;
+    in-out property <int> ann-count: 0;
+    callback drag-window();
+    callback resize-edge(int);
+    callback toggle-maximize();
+    callback minimize();
+    callback close-app();
+    callback board-rdown(length, length, int);
+    callback board-rmove(length, length);
+    callback board-rup(length, length, int);
+    callback line-picked(int);
     callback key(int);
     callback nav(int);
     callback flip-board();
@@ -139,129 +158,236 @@ export component App inherits Window {
     callback check-update();
     callback do-update();
 
-    init => { fs.focus(); }
+    init => { root.intro = 1; fs.focus(); }
+    animate intro { duration: 380ms; easing: ease-out; }
+    property <float> settings-t: settings-open ? 1 : 0;
+    animate settings-t { duration: 220ms; easing: ease-out; }
+    property <float> tab-t: tab == 0 ? 0 : 1;
+    animate tab-t { duration: 260ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
 
-    fs := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.LeftArrow) { root.key(1); return accept; }
-            if (e.text == Key.RightArrow) { root.key(2); return accept; }
-            if (e.text == Key.UpArrow) { root.key(3); return accept; }
-            if (e.text == Key.DownArrow) { root.key(4); return accept; }
-            if (e.text == Key.Escape) { root.key(5); return accept; }
-            if (e.text == "f") { root.key(6); return accept; }
-            if (e.text == "e") { root.key(7); return accept; }
-            if (e.text == "r") { root.key(8); return accept; }
-            if (e.text == "n") { root.key(9); return accept; }
-            return reject;
-        }
+    shell := Rectangle {
+        width: parent.width; height: parent.height;
+        border-radius: root.is-max ? 0px : 12px;
+        background: Theme.bg;
+        clip: true;
+        opacity: root.intro;
+        y: (1 - root.intro) * 10px;
 
-        HorizontalLayout {
-            stage := Rectangle {
-                background: Theme.stage;
-                property <length> bs: Math.max(240px, Math.min(self.height - 120px, self.width - 70px));
-                property <length> gx: (self.width - (bs + 42px)) / 2;
-                property <length> gy: (self.height - (bs + 92px)) / 2;
-                Plate {
-                    x: stage.gx + 42px; y: stage.gy; width: stage.bs;
-                    name: root.top-name; initial: root.top-initial; rating: root.top-rating;
-                    white-side: root.top-white; clock: root.top-clock; acc: root.top-acc;
-                }
-                EvalBar {
-                    x: stage.gx; y: stage.gy + 46px; width: 28px; height: stage.bs;
-                    win: root.eval-win; label: root.eval-label; flipped: root.flipped;
-                }
-                board := BoardView {
-                    x: stage.gx + 42px; y: stage.gy + 46px; width: stage.bs; height: stage.bs;
-                    pieces: root.pieces; dots: root.dots; highlights: root.highlights; arrows: root.arrows;
-                    light: root.light; dark: root.dark; coords: root.coords; flipped: root.flipped; anim: root.anim;
-                    drag-id: root.drag-id; drag-x: root.drag-x; drag-y: root.drag-y;
-                    badge-cls: root.badge-cls; badge-col: root.badge-col; badge-row: root.badge-row;
-                    pointer-down(x, y) => { fs.focus(); root.board-down(x, y); }
-                    pointer-move(x, y) => { root.board-move(x, y); }
-                    pointer-up(x, y) => { root.board-up(x, y); }
-                }
-                Plate {
-                    x: stage.gx + 42px; y: stage.gy + 52px + stage.bs; width: stage.bs;
-                    name: root.bot-name; initial: root.bot-initial; rating: root.bot-rating;
-                    white-side: root.bot-white; clock: root.bot-clock; acc: root.bot-acc;
-                }
+        fs := FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.LeftArrow) { root.key(1); return accept; }
+                if (e.text == Key.RightArrow) { root.key(2); return accept; }
+                if (e.text == Key.UpArrow) { root.key(3); return accept; }
+                if (e.text == Key.DownArrow) { root.key(4); return accept; }
+                if (e.text == Key.Escape) { root.key(5); return accept; }
+                if (e.text == "f") { root.key(6); return accept; }
+                if (e.text == "e") { root.key(7); return accept; }
+                if (e.text == "r") { root.key(8); return accept; }
+                if (e.text == "n") { root.key(9); return accept; }
+                if (e.text == "?") { root.key(10); return accept; }
+                return reject;
             }
 
-            Rectangle {
-                width: 420px;
-                background: Theme.panel;
-                Rectangle { x: 0; width: 1px; background: Theme.line; }
-                VerticalLayout {
-                    // tabs
+            VerticalLayout {
+                // ------------------------------------------------ title bar
+                titlebar := Rectangle {
+                    height: 46px;
+                    background: Theme.panel;
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    TouchArea {
+                        pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); } }
+                        double-clicked => { root.toggle-maximize(); }
+                    }
+                    // logo
                     Rectangle {
-                        height: 48px;
-                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                        x: 14px; y: 11px; width: 24px; height: 24px; border-radius: 7px; clip: true;
+                        background: Theme.accent;
+                        for i in 4 : Rectangle {
+                            x: mod(i, 2) * 12px; y: floor(i / 2) * 12px; width: 12px; height: 12px;
+                            background: mod(i + floor(i / 2), 2) == 0 ? #ffffff40 : #00000000;
+                        }
+                    }
+                    Text { x: 46px; height: parent.height; text: "Kibitz"; font-size: 15px; font-weight: 800; color: Theme.text; vertical-alignment: center; }
+                    // tabs (segmented, sliding pill)
+                    Rectangle {
+                        x: 128px; y: 8px; width: 196px; height: 30px; border-radius: 9px; background: #00000040;
+                        Rectangle {
+                            x: 3px + root.tab-t * 95px; y: 3px; width: 95px; height: 24px; border-radius: 7px;
+                            background: Theme.btn;
+                        }
                         for name[i] in ["Review", "Games"] : Rectangle {
-                            x: 8px + i * 82px; width: 82px;
-                            Text { text: name; font-size: 15px; font-weight: 700; color: root.tab == i ? Theme.text : Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
-                            Rectangle { y: parent.height - 3px; height: 3px; x: 10px; width: parent.width - 20px; background: root.tab == i ? Theme.accent : #00000000; }
+                            x: 3px + i * 95px; y: 3px; width: 95px; height: 24px;
+                            Text { text: name; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center;
+                                color: root.tab == i ? Theme.text : Theme.muted; animate color { duration: 200ms; } }
                             TouchArea { clicked => { root.tab = i; } }
                         }
-                        Rectangle {
-                            x: parent.width - 98px; y: 9px; width: 88px; height: 30px; border-radius: 6px;
-                            background: st.has-hover ? #ffffff14 : #00000000;
-                            Text { text: "Settings"; font-size: 13.5px; font-weight: 650; color: Theme.text2; horizontal-alignment: center; vertical-alignment: center; }
-                            st := TouchArea { clicked => { root.settings-open = true; } }
+                    }
+                    // centered game title
+                    Text {
+                        x: 350px; width: parent.width - 350px - 300px; height: parent.height;
+                        text: root.game-title; font-size: 13px; font-weight: 600; color: Theme.muted;
+                        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                    }
+                    // update pill
+                    if root.s-update-available : Rectangle {
+                        x: parent.width - 138px - 150px; y: 9px; width: 126px; height: 28px; border-radius: 14px;
+                        background: ut.has-hover ? Theme.accent-hi : Theme.accent;
+                        animate background { duration: 120ms; }
+                        Text { text: "↑ Update ready"; font-size: 12.5px; font-weight: 750; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        ut := TouchArea { clicked => { root.settings-open = true; } }
+                    }
+                    // settings
+                    Rectangle {
+                        x: parent.width - 138px - 38px; y: 8px; width: 32px; height: 30px; border-radius: 8px;
+                        background: st.has-hover ? Theme.hover : #00000000;
+                        animate background { duration: 120ms; }
+                        for ky[k] in [8px, 14px, 20px] : Rectangle {
+                            x: 8px; y: ky; width: 16px; height: 2px; border-radius: 1px;
+                            background: st.has-hover ? Theme.text : Theme.text2;
+                            Rectangle {
+                                x: k == 0 ? 9px : k == 1 ? 2px : 6px; y: -2.5px; width: 7px; height: 7px; border-radius: 3.5px;
+                                background: Theme.panel; border-width: 1.5px; border-color: st.has-hover ? Theme.text : Theme.text2;
+                            }
+                        }
+                        st := TouchArea { clicked => { root.settings-open = true; } }
+                    }
+                    // window controls
+                    for kind[i] in [0, 1, 2] : Rectangle {
+                        x: parent.width - 138px + i * 46px; width: 46px; height: parent.height;
+                        background: wt.has-hover ? (kind == 2 ? #e5484d : Theme.hover) : #00000000;
+                        animate background { duration: 120ms; }
+                        if kind == 0 : Rectangle { width: 11px; height: 1.5px; background: wt.has-hover ? Theme.text : Theme.text2; }
+                        if kind == 1 && !root.is-max : Rectangle { width: 10px; height: 10px; border-width: 1.5px; border-radius: 2px; border-color: wt.has-hover ? Theme.text : Theme.text2; }
+                        if kind == 1 && root.is-max : Path {
+                            width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                            commands: "M3.5 3.5V1h7.5v7.5H8.5M1 3.5h7.5V11H1z";
+                            stroke: wt.has-hover ? Theme.text : Theme.text2; stroke-width: 1.3px; stroke-line-join: round;
+                        }
+                        if kind == 2 : Path {
+                            width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12;
+                            commands: "M1 1l10 10M11 1L1 11";
+                            stroke: wt.has-hover && kind == 2 ? #ffffff : Theme.text2; stroke-width: 1.5px; stroke-line-cap: round;
+                        }
+                        wt := TouchArea { clicked => {
+                            if (kind == 0) { root.minimize(); } else if (kind == 1) { root.toggle-maximize(); } else { root.close-app(); }
+                        } }
+                    }
+                }
+
+                // ------------------------------------------------ body
+                HorizontalLayout {
+                    stage := Rectangle {
+                        background: @radial-gradient(circle, Theme.stage 0%, Theme.stage2 100%);
+                        property <length> bs: Math.max(240px, Math.min(self.height - 120px, self.width - 70px));
+                        property <length> gx: (self.width - (bs + 42px)) / 2;
+                        property <length> gy: (self.height - (bs + 92px)) / 2;
+                        Plate {
+                            x: stage.gx + 42px; y: stage.gy; width: stage.bs;
+                            name: root.top-name; initial: root.top-initial; rating: root.top-rating;
+                            white-side: root.top-white; clock: root.top-clock; acc: root.top-acc;
+                        }
+                        EvalBar {
+                            x: stage.gx; y: stage.gy + 46px; width: 28px; height: stage.bs;
+                            win: root.eval-win; label: root.eval-label; flipped: root.flipped;
+                        }
+                        board := BoardView {
+                            x: stage.gx + 42px; y: stage.gy + 46px; width: stage.bs; height: stage.bs;
+                            drop-shadow-blur: 32px; drop-shadow-color: #00000070; drop-shadow-offset-y: 10px;
+                            pieces: root.pieces; dots: root.dots; highlights: root.highlights; arrows: root.arrows;
+                            light: root.light; dark: root.dark; coords: root.coords; flipped: root.flipped; anim: root.anim;
+                            drag-id: root.drag-id; drag-x: root.drag-x; drag-y: root.drag-y;
+                            badge-cls: root.badge-cls; badge-col: root.badge-col; badge-row: root.badge-row;
+                            pointer-down(x, y) => { fs.focus(); root.board-down(x, y); }
+                            pointer-move(x, y) => { root.board-move(x, y); }
+                            pointer-up(x, y) => { root.board-up(x, y); }
+                            rpointer-down(x, y, m) => { root.board-rdown(x, y, m); }
+                            rpointer-move(x, y) => { root.board-rmove(x, y); }
+                            rpointer-up(x, y, m) => { root.board-rup(x, y, m); }
+                        }
+                        Plate {
+                            x: stage.gx + 42px; y: stage.gy + 52px + stage.bs; width: stage.bs;
+                            name: root.bot-name; initial: root.bot-initial; rating: root.bot-rating;
+                            white-side: root.bot-white; clock: root.bot-clock; acc: root.bot-acc;
                         }
                     }
-                    if root.tab == 1 : GamesPanel {
-                        source <=> root.g-source; user <=> root.g-user;
-                        games: root.g-games; loading: root.g-loading; error: root.g-error;
-                        fetch => { root.fetch-games(); }
-                        open-game(i) => { root.open-game(i); }
-                        load-pgn(t) => { root.load-pgn(t); }
-                        open-file => { root.open-file(); }
-                        new-board => { root.new-board(); }
-                        source-changed(i) => { root.source-changed(i); }
-                    }
-                    if root.tab == 0 : VerticalLayout {
-                        CoachPanel {
-                            max-h: stage.height * 0.46;
-                            mode: root.coach-mode; title: root.coach-title; detail: root.coach-detail; cls: root.coach-cls;
-                            eval-text: root.coach-eval; eval-neg: root.coach-eval-neg;
-                            white-name: root.white-name; black-name: root.black-name; opening: root.opening;
-                            reviewing: root.reviewing; progress: root.progress; status: root.status; error: root.error;
-                            acc-w: root.acc-w; acc-b: root.acc-b; summary: root.summary;
-                            can-retry: root.can-retry; has-best: root.has-best;
-                            start-review => { root.start-review(); }
-                            retry => { root.retry(); }
-                            prev-key => { root.prev-key(); }
-                            next-key => { root.next-key(); }
-                            cancel-retry => { root.cancel-retry(); }
-                            show-answer => { root.show-answer(); }
-                            back-to-game => { root.back-to-game(); }
-                            open-settings => { root.settings-open = true; }
-                        }
-                        if root.show-lines : EngineLines { lines: root.lines; status: root.lines-status; meta: root.lines-meta; }
-                        MoveListView {
-                            vertical-stretch: 1; min-height: 120px;
-                            rows: root.rows; active: root.active-ply; scroll-to: root.scroll-to;
-                            picked(p) => { root.move-picked(p); }
-                        }
+
+                    Rectangle {
+                        width: 420px;
+                        background: Theme.panel;
+                        clip: true;
+                        Rectangle { x: 0; width: 1px; background: Theme.line; }
+
+                        // Games tab (slides in from the right)
                         Rectangle {
-                            height: foot.preferred-height;
-                            background: Theme.panel2;
-                            Rectangle { height: 1px; background: Theme.line; }
-                            foot := VerticalLayout {
-                                padding: 10px; padding-top: 9px; spacing: 8px;
-                                EvalGraph {
-                                    area: root.graph-area; marker: root.graph-marker; dots: root.graph-dots;
-                                    picked(r) => { root.graph-picked(r); }
+                            width: parent.width; height: parent.height;
+                            x: (1 - root.tab-t) * 40px;
+                            opacity: root.tab-t;
+                            visible: root.tab-t > 0.01;
+                            GamesPanel {
+                                source <=> root.g-source; user <=> root.g-user;
+                                games: root.g-games; loading: root.g-loading; error: root.g-error;
+                                fetch => { root.fetch-games(); }
+                                open-game(i) => { root.open-game(i); }
+                                load-pgn(t) => { root.load-pgn(t); }
+                                open-file => { root.open-file(); }
+                                new-board => { root.new-board(); }
+                                source-changed(i) => { root.source-changed(i); }
+                            }
+                        }
+                        // Review tab
+                        Rectangle {
+                            width: parent.width; height: parent.height;
+                            x: -root.tab-t * 40px;
+                            opacity: 1 - root.tab-t;
+                            visible: root.tab-t < 0.99;
+                            VerticalLayout {
+                                CoachPanel {
+                                    max-h: stage.height * 0.46;
+                                    mode: root.coach-mode; title: root.coach-title; detail: root.coach-detail; cls: root.coach-cls;
+                                    eval-text: root.coach-eval; eval-neg: root.coach-eval-neg;
+                                    white-name: root.white-name; black-name: root.black-name; opening: root.opening;
+                                    reviewing: root.reviewing; progress: root.progress; status: root.status; error: root.error;
+                                    acc-w: root.acc-w; acc-b: root.acc-b; summary: root.summary;
+                                    can-retry: root.can-retry; has-best: root.has-best;
+                                    start-review => { root.start-review(); }
+                                    retry => { root.retry(); }
+                                    prev-key => { root.prev-key(); }
+                                    next-key => { root.next-key(); }
+                                    cancel-retry => { root.cancel-retry(); }
+                                    show-answer => { root.show-answer(); }
+                                    back-to-game => { root.back-to-game(); }
+                                    open-settings => { root.settings-open = true; }
                                 }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    Btn { text: "«"; font: 18px; clicked => { root.nav(-2); } }
-                                    Btn { text: "‹"; font: 22px; min-width: 56px; clicked => { root.nav(-1); } }
-                                    Btn { text: "›"; font: 22px; min-width: 56px; clicked => { root.nav(1); } }
-                                    Btn { text: "»"; font: 18px; clicked => { root.nav(2); } }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Btn { text: "Engine"; lit: root.engine-on; clicked => { root.toggle-engine(); } }
-                                    Btn { text: "Flip"; clicked => { root.flip-board(); } }
+                                if root.show-lines : EngineLines {
+                                    lines: root.lines; status: root.lines-status; meta: root.lines-meta;
+                                    picked(i) => { root.line-picked(i); }
+                                }
+                                MoveListView {
+                                    vertical-stretch: 1; min-height: 120px;
+                                    rows: root.rows; active: root.active-ply; scroll-to: root.scroll-to;
+                                    picked(p) => { root.move-picked(p); }
+                                }
+                                Rectangle {
+                                    height: foot.preferred-height;
+                                    background: Theme.panel2;
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    foot := VerticalLayout {
+                                        padding: 10px; padding-top: 9px; spacing: 8px;
+                                        EvalGraph {
+                                            area: root.graph-area; marker: root.graph-marker; dots: root.graph-dots;
+                                            picked(r) => { root.graph-picked(r); }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 4px;
+                                            Btn { text: "«"; font: 18px; clicked => { root.nav(-2); } }
+                                            Btn { text: "‹"; font: 22px; min-width: 56px; clicked => { root.nav(-1); } }
+                                            Btn { text: "›"; font: 22px; min-width: 56px; clicked => { root.nav(1); } }
+                                            Btn { text: "»"; font: 18px; clicked => { root.nav(2); } }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            Btn { text: "Engine"; lit: root.engine-on; clicked => { root.toggle-engine(); } }
+                                            Btn { text: "Flip"; clicked => { root.flip-board(); } }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -269,30 +395,54 @@ export component App inherits Window {
                 }
             }
         }
+
+        // ---------------------------------------------- settings overlay (animated)
+        Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            visible: root.settings-t > 0.001;
+            opacity: root.settings-t;
+            SettingsPanel {
+                x: 0; y: (1 - root.settings-t) * 18px; width: parent.width; height: parent.height;
+                engine-path <=> root.s-engine-path; threads <=> root.s-threads; hash-idx <=> root.s-hash-idx;
+                depth-idx <=> root.s-depth-idx; lines-idx <=> root.s-lines-idx; anim-idx <=> root.s-anim-idx;
+                volume <=> root.s-volume; coords <=> root.s-coords; badges <=> root.s-badges; arrow <=> root.s-arrow;
+                tint <=> root.s-tint; figurines <=> root.s-figurines; sounds <=> root.s-sounds;
+                theme-idx <=> root.s-theme-idx; app-theme-idx <=> root.s-app-theme-idx; accent-idx <=> root.s-accent-idx; app-themes: root.s-app-themes; accents: root.s-accents; set-idx <=> root.s-set-idx;
+                max-threads: root.s-max-threads; themes: root.s-themes; sets: root.s-sets; chips: root.s-chips;
+                engine-name: root.s-engine-name; update-status: root.s-update-status;
+                update-available: root.s-update-available; updating: root.s-updating; version: root.s-version;
+                changed => { root.settings-changed(); }
+                browse => { root.browse-engine(); }
+                pick-engine(p) => { root.pick-engine(p); }
+                close => { root.settings-open = false; root.settings-closed(); fs.focus(); }
+                check-update => { root.check-update(); }
+                do-update => { root.do-update(); }
+            }
+        }
+
+        // ---------------------------------------------- toast
+        Rectangle {
+            property <bool> on: root.toast != "";
+            y: root.height - 64px - (on ? 0px : -12px); x: (root.width - self.width) / 2;
+            width: tt.preferred-width + 36px; height: 40px; border-radius: 20px; background: Theme.btn;
+            opacity: on ? 1 : 0; visible: self.opacity > 0.01;
+            animate opacity, y { duration: 220ms; easing: ease-out; }
+            drop-shadow-blur: 20px; drop-shadow-color: #00000066;
+            tt := Text { text: root.toast; font-weight: 650; font-size: 14px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // window outline
+        Rectangle { border-radius: parent.border-radius; border-width: root.is-max ? 0px : 1px; border-color: #ffffff1c; }
     }
 
-    if root.settings-open : SettingsPanel {
-        x: 0; y: 0; width: root.width; height: root.height;
-        engine-path <=> root.s-engine-path; threads <=> root.s-threads; hash-idx <=> root.s-hash-idx;
-        depth-idx <=> root.s-depth-idx; lines-idx <=> root.s-lines-idx; anim-idx <=> root.s-anim-idx;
-        volume <=> root.s-volume; coords <=> root.s-coords; badges <=> root.s-badges; arrow <=> root.s-arrow;
-        tint <=> root.s-tint; figurines <=> root.s-figurines; sounds <=> root.s-sounds;
-        theme-idx <=> root.s-theme-idx; set-idx <=> root.s-set-idx;
-        max-threads: root.s-max-threads; themes: root.s-themes; sets: root.s-sets; chips: root.s-chips;
-        engine-name: root.s-engine-name; update-status: root.s-update-status;
-        update-available: root.s-update-available; updating: root.s-updating; version: root.s-version;
-        changed => { root.settings-changed(); }
-        browse => { root.browse-engine(); }
-        pick-engine(p) => { root.pick-engine(p); }
-        close => { root.settings-open = false; root.settings-closed(); fs.focus(); }
-        check-update => { root.check-update(); }
-        do-update => { root.do-update(); }
-    }
-
-    if root.toast != "" : Rectangle {
-        y: root.height - 64px; x: (root.width - self.width) / 2;
-        width: tt.preferred-width + 36px; height: 40px; border-radius: 8px; background: #3c3a37;
-        drop-shadow-blur: 20px; drop-shadow-color: #00000066;
-        tt := Text { text: root.toast; font-weight: 650; font-size: 14px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+    // ---------------------------------------------- resize handles
+    for h[i] in [1, 2, 3, 4, 5, 6, 7, 8] : TouchArea {
+        enabled: !root.is-max;
+        x: h == 3 || h == 5 || h == 7 ? 0px : (h == 4 || h == 6 || h == 8 ? root.width - (h == 4 ? 6px : 14px) : 14px);
+        y: h == 1 || h == 5 || h == 6 ? 0px : (h == 2 || h == 7 || h == 8 ? root.height - (h == 2 ? 6px : 14px) : 14px);
+        width: h == 1 || h == 2 ? root.width - 28px : (h == 3 || h == 4 ? 6px : 14px);
+        height: h == 3 || h == 4 ? root.height - 28px : (h == 1 || h == 2 ? 6px : 14px);
+        mouse-cursor: h == 1 || h == 2 ? MouseCursor.ns-resize : h == 3 || h == 4 ? MouseCursor.ew-resize : h == 5 || h == 8 ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+        pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.resize-edge(h); } }
     }
 }

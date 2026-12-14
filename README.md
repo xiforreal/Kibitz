@@ -19,3 +19,10 @@ If `stockfish` isn't in your repos, use the AUR (`yay -S stockfish`) or point Se
 
 ## Keys
 ← → step · ↑ ↓ start/end · F flip · E engine · R retry the move · N next key moment
+
+## Highlights
+- Frameless window with its own rounded title bar (tabs, update pill, min/max/close, edge resizing) — no KDE title bar to disable.
+- 7 app themes × 8 accent colours, 8 board themes, 6 piece sets.
+- Right-click a square for a red mark, right-drag for arrows (knight moves draw an L); Ctrl = green, Shift = blue, Alt = red.
+- Synthesised wooden move / capture / castle / check / game-end sounds.
+- Click an engine line to play it on the board.

@@ -74,7 +74,7 @@ export component CoachPanel inherits Rectangle {
                     spacing: 6px;
                     Rectangle {
                         height: 6px; border-radius: 3px; background: #403d39; clip: true;
-                        Rectangle { width: parent.width * root.progress; background: #81b64c; border-radius: 3px; animate width { duration: 300ms; } }
+                        Rectangle { width: parent.width * root.progress; background: Theme.accent; border-radius: 3px; animate width { duration: 300ms; } }
                     }
                     Text { text: root.status; font-size: 12.5px; color: Theme.muted; }
                 }
@@ -142,10 +142,10 @@ export component CoachPanel inherits Rectangle {
                     spacing: 10px;
                     Rectangle {
                         width: 30px; height: 30px; border-radius: 15px;
-                        background: root.mode == 4 ? #81b64c : root.mode == 5 ? #ee6b55 : #5b8bb0;
+                        background: root.mode == 4 ? Theme.accent : root.mode == 5 ? #ee6b55 : #5b8bb0;
                         Text { text: root.mode == 4 ? "✓" : root.mode == 5 ? "✕" : "?"; font-weight: 900; color: #ffffff; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Text { text: root.title; font-size: 16.5px; font-weight: 750; color: root.mode == 4 ? #81b64c : Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    Text { text: root.title; font-size: 16.5px; font-weight: 750; color: root.mode == 4 ? Theme.accent : Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
                 }
                 HorizontalLayout {
                     spacing: 6px; alignment: start;
@@ -184,12 +184,17 @@ export component EngineLines inherits Rectangle {
     in property <[LineItem]> lines;
     in property <string> status;
     in property <string> meta;
+    callback picked(int);
     height: col.preferred-height;
     background: Theme.panel;
     col := VerticalLayout {
         padding: 6px; padding-left: 10px; padding-right: 10px; spacing: 2px;
-        for l in root.lines : Rectangle {
+        for l[li] in root.lines : Rectangle {
             height: 24px;
+            border-radius: 4px;
+            background: lta.has-hover ? Theme.faint : #00000000;
+            animate background { duration: 120ms; }
+            lta := TouchArea { clicked => { root.picked(li); } }
             Rectangle {
                 x: 0; y: 2px; width: 54px; height: 20px; border-radius: 3px;
                 background: l.neg ? #403d39 : #f4f4f2;
@@ -214,7 +219,7 @@ component MoveCell inherits Rectangle {
     callback clicked();
     height: 26px;
     border-radius: 4px;
-    background: active ? #ffffff29 : ta.has-hover && san != "" ? #ffffff12 : #00000000;
+    background: active ? Theme.active : ta.has-hover && san != "" ? Theme.hover : #00000000;
     animate background { duration: 100ms; }
     if root.san != "" : Rectangle {
         if root.cls >= 0 : Badge { x: 8px; y: (parent.height - self.height) / 2; cls: root.cls; size: 16px; }
@@ -233,7 +238,7 @@ export component MoveListView inherits Rectangle {
     lv := ListView {
         for r[i] in root.rows : Rectangle {
             height: 30px;
-            background: mod(i, 2) == 1 ? #ffffff07 : #00000000;
+            background: mod(i, 2) == 1 ? Theme.faint : #00000000;
             HorizontalLayout {
                 padding-right: 8px;
                 Text { width: 44px; text: r.no; font-size: 13px; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; padding-right: 8px; }
@@ -286,14 +291,14 @@ export component GamesPanel inherits Rectangle {
         if root.source < 2 : ListView {
             for g[i] in root.games : Rectangle {
                 height: 52px;
-                background: ta.has-hover ? #ffffff14 : #ffffff08;
+                background: ta.has-hover ? Theme.hover : #ffffff08;
                 border-radius: 6px;
                 animate background { duration: 100ms; }
                 HorizontalLayout {
                     padding: 8px; padding-left: 10px; padding-right: 10px; spacing: 10px;
                     Rectangle {
                         width: 28px; height: 28px; y: 6px; border-radius: 5px;
-                        background: g.outcome == 1 ? #81b64c : g.outcome == 2 ? #ca3431 : #454240;
+                        background: g.outcome == 1 ? Theme.accent : g.outcome == 2 ? #ca3431 : #454240;
                         Text { text: g.res; font-weight: 800; font-size: 13px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     VerticalLayout {
@@ -361,6 +366,10 @@ export component SettingsPanel inherits Rectangle {
     in property <[ThemeItem]> themes;
     in property <[SetItem]> sets;
     in property <[ChipItem]> chips;
+    in property <[ThemeItem]> app-themes;
+    in property <[color]> accents;
+    in-out property <int> app-theme-idx: 0;
+    in-out property <int> accent-idx: 0;
     in property <string> engine-name;
     in property <string> update-status;
     in property <bool> update-available;
@@ -388,7 +397,7 @@ export component SettingsPanel inherits Rectangle {
                 Text { x: 18px; text: "Settings"; font-size: 18px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
                 Rectangle {
                     x: parent.width - 46px; y: 11px; width: 32px; height: 32px; border-radius: 6px;
-                    background: xt.has-hover ? #ffffff14 : #00000000;
+                    background: xt.has-hover ? Theme.hover : #00000000;
                     Text { text: "✕"; color: Theme.muted; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
                     xt := TouchArea { clicked => { root.close(); } }
                 }
@@ -412,7 +421,7 @@ export component SettingsPanel inherits Rectangle {
                             spacing: 6px; alignment: start;
                             for c in root.chips : Rectangle {
                                 width: Math.min(260px, ct.preferred-width + 22px); height: 26px; border-radius: 13px;
-                                background: c.on ? #81b64c : #3c3a37;
+                                background: c.on ? Theme.accent : #3c3a37;
                                 ct := Text { x: 11px; width: parent.width - 22px; text: c.label; font-size: 12px; color: c.on ? #ffffff : Theme.text2; vertical-alignment: center; overflow: elide; }
                                 TouchArea { clicked => { root.pick-engine(c.path); } }
                             }
@@ -430,6 +439,33 @@ export component SettingsPanel inherits Rectangle {
                         Labeled { label: "Engine lines"; ComboBox { model: ["1", "2", "3", "4", "5"]; current-index <=> root.lines-idx; selected(v) => { root.changed(); } } }
                     }
 
+                    Section { text: "APPEARANCE"; }
+                    Rectangle {
+                        height: 2 * 62px;
+                        for t[i] in root.app-themes : Rectangle {
+                            x: mod(i, 4) * (parent.width / 4); y: floor(i / 4) * 62px;
+                            width: parent.width / 4 - 8px; height: 56px;
+                            border-radius: 8px; border-width: 2px;
+                            border-color: root.app-theme-idx == i ? Theme.accent : #00000000;
+                            background: t.light; clip: true;
+                            Rectangle { x: 0; y: 0; width: 22px; height: parent.height; background: t.dark; }
+                            Rectangle { x: 28px; y: 10px; width: parent.width - 40px; height: 6px; border-radius: 3px; background: Theme.accent; }
+                            Rectangle { x: 28px; y: 22px; width: parent.width - 52px; height: 4px; border-radius: 2px; background: #8a8a8a66; }
+                            Text { x: 28px; y: 34px; text: t.name; font-size: 11.5px; font-weight: 650; color: t.name == "Daylight" ? #5a5750 : #b8b8b8; }
+                            TouchArea { clicked => { root.app-theme-idx = i; root.changed(); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px; alignment: start; height: 30px;
+                        Text { text: "Accent"; font-size: 13px; color: Theme.text2; vertical-alignment: center; width: 56px; }
+                        for c[i] in root.accents : Rectangle {
+                            width: 26px; height: 26px; border-radius: 13px; background: c; y: 2px;
+                            border-width: root.accent-idx == i ? 3px : 0px; border-color: Theme.text;
+                            animate border-width { duration: 120ms; }
+                            TouchArea { clicked => { root.accent-idx = i; root.changed(); } }
+                        }
+                    }
+
                     Section { text: "BOARD"; }
                     Rectangle {
                         height: 2 * 78px;
@@ -437,7 +473,7 @@ export component SettingsPanel inherits Rectangle {
                             x: mod(i, 4) * (parent.width / 4); y: floor(i / 4) * 78px;
                             width: parent.width / 4 - 8px; height: 70px;
                             border-radius: 7px; border-width: 2px;
-                            border-color: root.theme-idx == i ? #81b64c : #00000000;
+                            border-color: root.theme-idx == i ? Theme.accent : #00000000;
                             Rectangle {
                                 x: 6px; y: 6px; width: parent.width - 12px; height: 36px; border-radius: 4px; background: t.light; clip: true;
                                 for k in 8 : Rectangle {
@@ -454,7 +490,7 @@ export component SettingsPanel inherits Rectangle {
                         for s[i] in root.sets : Rectangle {
                             x: i * (parent.width / 6); width: parent.width / 6 - 8px; height: 44px;
                             border-radius: 7px; border-width: 2px; background: #3c3a37;
-                            border-color: root.set-idx == i ? #81b64c : #00000000;
+                            border-color: root.set-idx == i ? Theme.accent : #00000000;
                             Image { x: parent.width / 2 - 32px; y: 5px; width: 32px; height: 32px; source: s.a; }
                             Image { x: parent.width / 2; y: 5px; width: 32px; height: 32px; source: s.b; }
                             TouchArea { clicked => { root.set-idx = i; root.changed(); } }
@@ -491,7 +527,7 @@ export component SettingsPanel inherits Rectangle {
                     }
 
                     Section { text: "SHORTCUTS"; }
-                    Text { text: "← → move · ↑ ↓ start / end · F flip · E engine · R retry · N next key moment · Esc leave line"; font-size: 12.5px; color: Theme.muted; wrap: word-wrap; }
+                    Text { text: "← → move · ↑ ↓ start / end · F flip · E engine · R retry · N next key moment · Esc leave line · right-click a square to mark it, right-drag for arrows (Ctrl green · Shift blue · Alt red) · click an engine line to play it"; font-size: 12.5px; color: Theme.muted; wrap: word-wrap; }
                 }
             }
         }

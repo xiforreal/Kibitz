@@ -26,3 +26,6 @@ If `stockfish` isn't in your repos, use the AUR (`yay -S stockfish`) or point Se
 - Right-click a square for a red mark, right-drag for arrows (knight moves draw an L); Ctrl = green, Shift = blue, Alt = red.
 - Synthesised wooden move / capture / castle / check / game-end sounds.
 - Click an engine line to play it on the board.
+
+## Sounds
+Built-in wood move/capture sounds come from Lichess's open sound set (see `assets/sounds/LICENSE.md`). To use your own (for example sounds you own from another app), drop `move`, `capture`, `check`, `castle` and `end` files (`.ogg`, `.mp3`, `.wav` or `.flac`) into `~/.config/kibitz/sounds/` and restart. Crash reports go to `~/.cache/kibitz/crash.log`.

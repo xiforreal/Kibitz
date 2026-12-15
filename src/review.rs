@@ -277,7 +277,7 @@ pub fn classify(game: &Game, i: usize, eb: &PosEval, ea: &PosEval, prev: Option<
     let color = ply.color;
     let before = mover_win(white_win(eb, bp), color);
     let after = mover_win(white_win(ea, ap), color);
-    let best_uci = eb.lines.first().map(|l| l.pv[0].clone());
+    let best_uci = eb.lines.first().and_then(|l| l.pv.first().cloned());
     let is_best = best_uci.as_deref() == Some(ply.uci.as_str());
     let loss = if is_best { 0.0 } else { (before - after).max(0.0) };
     let best_san = best_uci.as_deref().and_then(|u| move_from_uci(bp, u)).map(|m| san_of(bp, &m));

@@ -617,7 +617,7 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
     if !review_arrow && st.engine_on && st.s.show_best_arrow && !st.retry_waiting() {
         for (i, l) in lines.iter().take(3).enumerate().rev() {
             let (w, a) = if i == 0 { (1.0, 205) } else { (0.62, 120) };
-            if let Some(it) = arrow_for(&pos, &l.pv[0], flipped, w, rgb(0x81b64c, a)) {
+            if let Some(it) = l.pv.first().and_then(|u| arrow_for(&pos, u, flipped, w, rgb(0x81b64c, a))) {
                 arrows.push(it);
             }
         }
@@ -722,6 +722,7 @@ fn refresh(ui: &App, st: &mut State, instant: bool) {
     ui.set_coach_eval(label.into());
     ui.set_coach_eval_neg(neg);
     ui.set_can_retry(can_retry);
+    ui.set_can_resume(!st.free && !st.reviewing && st.evals.iter().any(|e| e.is_none()) && !st.engine_path().is_empty());
     ui.set_has_best(has_best);
 
     // move list + graph
@@ -1110,6 +1111,8 @@ fn games_model(st: &State) -> Vec<GameItem> {
 // ------------------------------------------------------------------ run
 
 pub fn run(arg: Option<String>) {
+    // make sure the surface has an alpha channel so the rounded window corners are really transparent
+    let _ = slint::BackendSelector::new().with_winit_window_attributes_hook(|a| a.with_transparent(true)).select();
     let ui = App::new().unwrap();
     slint::set_xdg_app_id("kibitz").ok();
     let (tx, rx) = mpsc::channel::<Msg>();
@@ -1430,12 +1433,11 @@ pub fn run(arg: Option<String>) {
         }
     });
     cb!(on_start_review, |s, u| {
-        if s.cur == 0 {
-            goto(&u, &mut s, 1);
-        }
         if !s.reviewing && s.evals.iter().any(|e| e.is_none()) {
             start_review_job(&mut s);
             refresh(&u, &mut s, false);
+        } else if s.cur == 0 {
+            goto(&u, &mut s, 1);
         }
     });
     cb!(on_prev_key, |s, u| {
@@ -1642,6 +1644,9 @@ pub fn run(arg: Option<String>) {
                         Event::Ready { name } => {
                             s.engine_name = name;
                             s.engine_err.clear();
+                            if !s.free && !s.reviewing && s.evals.iter().any(|e| e.is_none()) && s.n() > 0 {
+                                start_review_job(&mut s);
+                            }
                             u.set_s_engine_name(s.engine_name.clone().into());
                             dirty = true;
                         }
@@ -1747,7 +1752,9 @@ pub fn run(arg: Option<String>) {
             b.s.win_h = (sz.height as f32 / sf) as u32;
         }
         b.s.save();
+        b.eng.submit(Job::Quit);
     }
+    std::thread::sleep(Duration::from_millis(150));
 }
 
 /// Cheap refresh used for streaming engine data (keeps piece animation untouched).

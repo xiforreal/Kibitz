@@ -374,7 +374,9 @@ fn worker(rx: mpsc::Receiver<Request>, gen: Arc<AtomicU64>, emit: Arc<dyn Fn(Eve
             Job::Review { game, depth } => {
                 p.new_game();
                 let mut finished = true;
-                for idx in 0..game.positions.len() {
+                let mut retries = 0;
+                let mut idx = 0;
+                while idx < game.positions.len() {
                     if cancelled() {
                         finished = false;
                         break;
@@ -387,6 +389,18 @@ fn worker(rx: mpsc::Receiver<Request>, gen: Arc<AtomicU64>, emit: Arc<dyn Fn(Eve
                         match p.search(&fen, Limit::Depth(depth), 2, &cancelled, &mut |_| {}) {
                             Some(r) => PosEval { lines: r.lines, depth: r.depth, terminal: None },
                             None => {
+                                if p.dead && !cancelled() && retries < 3 {
+                                    // the engine died: start a fresh one and redo this position
+                                    retries += 1;
+                                    if let Some(c) = cfg.clone() {
+                                        if let Ok(mut np) = Proc::spawn(&c.path) {
+                                            np.configure(c.threads, c.hash);
+                                            np.new_game();
+                                            *p = np;
+                                            continue;
+                                        }
+                                    }
+                                }
                                 if p.dead {
                                     emit(Event::Error("The engine stopped unexpectedly".into()));
                                 }
@@ -396,6 +410,7 @@ fn worker(rx: mpsc::Receiver<Request>, gen: Arc<AtomicU64>, emit: Arc<dyn Fn(Eve
                         }
                     };
                     emit(Event::ReviewEval { gen: req.gen, idx, eval });
+                    idx += 1;
                 }
                 if finished {
                     emit(Event::ReviewDone { gen: req.gen });
@@ -410,8 +425,26 @@ fn worker(rx: mpsc::Receiver<Request>, gen: Arc<AtomicU64>, emit: Arc<dyn Fn(Eve
                 });
                 if let Some(r) = r {
                     emit(Event::Live { gen: g, fen, lines: r.lines, finished: true });
-                } else if p.dead {
-                    emit(Event::Error("The engine stopped unexpectedly".into()));
+                } else if p.dead && !cancelled() {
+                    // restart the engine once and retry
+                    let mut ok = false;
+                    if let Some(c) = cfg.clone() {
+                        if let Ok(mut np) = Proc::spawn(&c.path) {
+                            np.configure(c.threads, c.hash);
+                            *p = np;
+                            let e3 = emit.clone();
+                            let f3 = fen.clone();
+                            if let Some(r) = p.search(&fen, Limit::Depth(depth), lines, &cancelled, &mut |v| {
+                                e3(Event::Live { gen: g, fen: f3.clone(), lines: v.to_vec(), finished: false })
+                            }) {
+                                emit(Event::Live { gen: g, fen, lines: r.lines, finished: true });
+                            }
+                            ok = true;
+                        }
+                    }
+                    if !ok {
+                        emit(Event::Error("The engine stopped unexpectedly".into()));
+                    }
                 }
             }
             _ => {}

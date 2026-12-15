@@ -64,6 +64,7 @@ export component App inherits Window {
     in-out property <string> acc-b;
     in-out property <[SumRow]> summary;
     in-out property <bool> can-retry;
+    in-out property <bool> can-resume;
     in-out property <bool> has-best;
     in-out property <bool> engine-on: true;
     in-out property <bool> show-lines: true;
@@ -219,7 +220,7 @@ export component App inherits Window {
                             x: 3px + i * 95px; y: 3px; width: 95px; height: 24px;
                             Text { text: name; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center;
                                 color: root.tab == i ? Theme.text : Theme.muted; animate color { duration: 200ms; } }
-                            TouchArea { clicked => { root.tab = i; } }
+                            TouchArea { clicked => { root.tab = i; fs.focus(); } }
                         }
                     }
                     // centered game title
@@ -348,7 +349,7 @@ export component App inherits Window {
                                     white-name: root.white-name; black-name: root.black-name; opening: root.opening;
                                     reviewing: root.reviewing; progress: root.progress; status: root.status; error: root.error;
                                     acc-w: root.acc-w; acc-b: root.acc-b; summary: root.summary;
-                                    can-retry: root.can-retry; has-best: root.has-best;
+                                    can-retry: root.can-retry; can-resume: root.can-resume; has-best: root.has-best;
                                     start-review => { root.start-review(); }
                                     retry => { root.retry(); }
                                     prev-key => { root.prev-key(); }

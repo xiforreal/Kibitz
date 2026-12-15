@@ -33,6 +33,7 @@ export component CoachPanel inherits Rectangle {
     in property <string> acc-w;
     in property <string> acc-b;
     in property <[SumRow]> summary;
+    in property <bool> can-resume;
     in property <bool> can-retry;
     in property <bool> has-best;
     in property <length> max-h: 520px;
@@ -83,6 +84,7 @@ export component CoachPanel inherits Rectangle {
                     Text { text: root.error; font-size: 13px; color: #ee6b55; wrap: word-wrap; }
                     HorizontalLayout { alignment: start; Btn { text: "Engine settings"; clicked => { root.open-settings(); } } }
                 }
+                if root.acc-w != "" : Btn { text: "Start review"; kind: 1; height: 44px; font: 16px; clicked => { root.start-review(); } }
                 if root.acc-w != "" : HorizontalLayout {
                     spacing: 8px;
                     Rectangle {
@@ -112,7 +114,7 @@ export component CoachPanel inherits Rectangle {
                         }
                     }
                 }
-                if root.acc-w != "" : Btn { text: "Start review"; kind: 1; height: 44px; font: 16px; clicked => { root.start-review(); } }
+                if root.can-resume : Btn { text: "Resume review"; kind: 1; height: 40px; clicked => { root.start-review(); } }
             }
 
             if root.mode == 2 : VerticalLayout {
@@ -215,6 +217,7 @@ component MoveCell inherits Rectangle {
     in property <int> cls;
     in property <image> fig;
     in property <bool> has-fig;
+    in property <bool> dark-piece: false;
     in property <bool> active;
     callback clicked();
     height: 26px;
@@ -223,8 +226,9 @@ component MoveCell inherits Rectangle {
     animate background { duration: 100ms; }
     if root.san != "" : Rectangle {
         if root.cls >= 0 : Badge { x: 8px; y: (parent.height - self.height) / 2; cls: root.cls; size: 16px; }
+        if root.has-fig && root.dark-piece : Rectangle { x: 28px; y: (parent.height - 21px) / 2; width: 21px; height: 21px; border-radius: 5px; background: #e4e1db; }
         if root.has-fig : Image { x: 30px; y: (parent.height - 17px) / 2; width: 17px; height: 17px; source: root.fig; }
-        Text { x: root.has-fig ? 48px : 30px; height: parent.height; text: root.san; font-size: 14px; font-weight: 650; color: Theme.text; vertical-alignment: center; }
+        Text { x: root.has-fig ? (root.dark-piece ? 53px : 50px) : 30px; height: parent.height; text: root.san; font-size: 14px; font-weight: 650; color: Theme.text; vertical-alignment: center; }
     }
     ta := TouchArea { enabled: root.san != ""; clicked => { root.clicked(); } }
 }
@@ -243,7 +247,7 @@ export component MoveListView inherits Rectangle {
                 padding-right: 8px;
                 Text { width: 44px; text: r.no; font-size: 13px; color: Theme.muted; vertical-alignment: center; horizontal-alignment: right; padding-right: 8px; }
                 MoveCell { san: r.w-san; cls: r.w-cls; fig: r.w-fig; has-fig: r.w-has-fig; active: r.w-ply == root.active; clicked => { root.picked(r.w-ply); } }
-                MoveCell { san: r.b-san; cls: r.b-cls; fig: r.b-fig; has-fig: r.b-has-fig; active: r.b-ply == root.active; clicked => { root.picked(r.b-ply); } }
+                MoveCell { dark-piece: true; san: r.b-san; cls: r.b-cls; fig: r.b-fig; has-fig: r.b-has-fig; active: r.b-ply == root.active; clicked => { root.picked(r.b-ply); } }
             }
         }
     }

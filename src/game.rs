@@ -122,6 +122,7 @@ fn parse_clock(c: &str) -> Option<String> {
 }
 
 pub fn parse_pgn(text: &str) -> Result<Game, String> {
+    let text = text.trim_start_matches('\u{feff}');
     let mut headers = HashMap::new();
     let mut movetext = String::new();
     for line in text.lines() {
@@ -248,5 +249,46 @@ pub fn role_letter(r: Role) -> char {
         Role::Rook => 'R',
         Role::Queen => 'Q',
         Role::King => 'K',
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ok(t: &str) -> Game {
+        parse_input(t).unwrap_or_else(|e| panic!("should parse: {e}\n{t}"))
+    }
+
+    #[test]
+    fn basic_and_noise() {
+        assert_eq!(ok("1. e4 e5 2. Nf3 Nc6 *").plies.len(), 4);
+        assert_eq!(ok("\u{feff}[Event \"x\"]\r\n\r\n1. e4 {[%clk 0:03:00]} e5 $1 2. Nf3 (2. f4 exf4) Nc6 1-0\r\n").plies.len(), 4);
+        assert_eq!(ok("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. O-O Nf6").plies.len(), 8);
+        assert_eq!(ok("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. 0-0 Nf6").plies.len(), 8);
+        assert_eq!(ok("[Event \"a\"]\n\n1. e4 e5 1-0\n\n[Event \"b\"]\n\n1. d4 d5 0-1").plies.len(), 2);
+    }
+
+    #[test]
+    fn promotion_ep_and_checkmate() {
+        let g = ok("[FEN \"8/P6k/8/8/8/8/8/K7 w - - 0 1\"]\n[SetUp \"1\"]\n\n1. a8=Q+ Kg6 *");
+        assert_eq!(g.plies.len(), 2);
+        let g = ok("1. e4 a6 2. e5 d5 3. exd6 *");
+        assert_eq!(g.plies.len(), 5);
+        let g = ok("1. f3 e5 2. g4 Qh4# 0-1");
+        assert_eq!(g.plies.len(), 4);
+    }
+
+    #[test]
+    fn garbage_does_not_panic() {
+        for t in ["", "   ", "hello", "1. e4 e4", "1. Zz9", "[Event", "1. e4 {unterminated", "(((", "1. e4 e5 2. Qh5 Nc6 3. Qxf7# 1-0 1. d4", "\u{0}\u{1}\u{2}", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "8/8/8/8/8/8/8/8 w - - 0 1", "not a fen / at all"] {
+            let _ = parse_input(t);
+        }
+    }
+
+    #[test]
+    fn fen_free_board() {
+        let g = ok("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        assert_eq!(g.plies.len(), 0);
     }
 }
